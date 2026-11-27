@@ -1,0 +1,18 @@
+# Segredos e certificados: nunca versionar
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.crt
+*.cer
+# Dados de clientes: nunca versionar
+data/
+*.xml
+*.zip
+*.pdf
+*.csv
+*.xlsx
+node_modules/

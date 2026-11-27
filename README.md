@@ -1,0 +1,55 @@
+# Recuperador de Créditos do Simples Nacional
+
+Protótipo de apuração de créditos tributários de empresas do Simples Nacional: leitura de XML e do extrato do PGDAS-D, segregação de receitas, atualização pela Selic e relatório. Inclui um servidor local com integrações a fontes gratuitas do governo.
+
+**Aviso.** O resultado é minuta de trabalho e exige revisão jurídica e fiscal. A tabela de NCM monofásicas é parcial e sem controle de vigência.
+
+## Como executar
+
+Requer Node.js 20 ou superior. Não há dependências externas.
+
+```bash
+cp .env.example .env     # preencha o necessário
+npm start                # abre em http://127.0.0.1:3000
+npm test
+```
+
+No terminal aparece a senha de acesso (ou use `APP_TOKEN`). Informe-a no quadro "Integrações com fontes do governo", no Módulo 1. O arquivo `public/index.html` também funciona sozinho no navegador, sem as integrações.
+
+## Integrações
+
+| Fonte | Função | Certificado | Rota local |
+|---|---|---|---|
+| Banco Central, SGS 4390 | Selic mensal, sem o mês em curso | Não | `GET /api/selic` |
+| Siscomex, tabela NCM | Existência e vigência do código | Não | `POST /api/ncm` |
+| IBGE, API CNAE | Descrição da subclasse | Não | `GET /api/cnae` |
+| NF-e, distribuição nacional | Documentos de interesse do CNPJ (janela de 3 meses) | A1 | `POST /api/nfe/capturar` |
+| SEFA/PR, consulta de protocolo | Cancelamento de NF-e e NFC-e do Paraná | A1 | `POST /api/nfe/situacao` |
+| NFS-e, Ambiente de Dados Nacional | Notas de serviço e eventos | A1 | `POST /api/nfse/capturar` |
+| Dados abertos do CNPJ | Datas de opção e exclusão do Simples | Não | `npm run cnpj-simples -- arquivo CNPJ` |
+
+Para o CNPJ, baixe e descompacte o arquivo "Simples" dos dados abertos da Receita Federal.
+
+## Estado da validação
+
+Os testes usam respostas **simuladas**. Nenhuma integração foi executada contra os serviços reais do governo. Antes do uso em produção, valide cada uma com `AMBIENTE=2` (NF-e, NFS-e e SEFA/PR) e confira endereços e leiautes na documentação oficial vigente. Os campos da resposta do ADN e a estrutura do JSON da NCM, em especial, devem ser confirmados.
+
+## O que não está ligado
+
+| Item | Motivo |
+|---|---|
+| Declarações PGDAS-D e pagamentos de DAS | Não localizada API governamental gratuita; importar os PDFs |
+| Serpro Integra Contador e outros serviços pagos | Excluídos por decisão do projeto |
+| Download de DF-e do Portal Receita/PR | Portal sem API localizada |
+| Tabela SPED 4.3.10 | Arquivo Word, sem API; importação ainda não implementada |
+| APIs de apuração da CBS | Não alcançam créditos pretéritos do Simples |
+
+As NF-e e NFC-e de venda da própria empresa não são obtidas pela distribuição nacional: importe-as do sistema emissor ou do portal estadual. As NFS-e capturadas são gravadas, mas ainda não entram nos cálculos.
+
+## Segurança e dados
+
+O servidor escuta apenas em `127.0.0.1`, exige senha em todas as rotas `/api`, não habilita CORS e não transmite nem retifica declarações. Os XML capturados, o cursor (NSU) e o registro das consultas ficam em `data/`, sem criptografia própria: proteja o disco e o acesso à máquina. Não apague `data/estado.json`, pois repetir consultas pode caracterizar consumo indevido.
+
+**Este repositório não deve receber certificados, senhas, arquivo `.env` nem documentos de clientes.** O `.gitignore` reduz o risco, mas não substitui a conferência antes de cada envio. O tratamento de dados de terceiros observa a Lei nº 13.709/2018, e a consulta com certificado pressupõe autorização do titular.
+
+A leitura de PDF carrega a biblioteca pdf.js a partir de `cdnjs.cloudflare.com`.

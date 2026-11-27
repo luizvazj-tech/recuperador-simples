@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recuperador de Créditos do Simples</title>
+<style>
+:root{--bg:#F0F9FE;--card:#fff;--ink:#12213a;--mut:#5a6b82;--line:#d6e4ee;--navy:#03045E;--blue:#0077B6;--ok:#0b7a53;--warn:#8a5a00;--bad:#a51d1d;--wb:#fff4d6;--bb:#fde5e5;--ob:#dcf7ec}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#131d2f;--ink:#e6edf7;--mut:#99a9c0;--line:#263652;--blue:#38b6f0;--ok:#4fe0ac;--warn:#f2c14e;--bad:#ff8f8f;--wb:#3a2f10;--bb:#3d1a1a;--ob:#0f3328}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
+header{background:var(--navy);color:#fff;padding:18px 24px}
+header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;opacity:.8}
+.mods{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.mods span{border:1px solid #ffffff55;border-radius:20px;padding:2px 10px;font-size:12px;opacity:.65}
+.mods button{background:none;color:#fff;border:1px solid #fff;border-radius:20px;padding:2px 10px;font-size:12px;margin:0}
+.mods button.on{background:#30FFB8;color:#03045E;border-color:#30FFB8;opacity:1;font-weight:600}
+main{max-width:1200px;margin:auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+#drop{border:2px dashed var(--blue);text-align:center;padding:26px}
+#drop.over{background:var(--ob)}
+button,.btn{background:var(--blue);color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font:inherit;display:inline-block;margin:3px}
+@media(prefers-color-scheme:dark){button,.btn{color:#04101d}}
+button.sec{background:transparent;color:var(--blue);border:1px solid var(--blue)}
+button:disabled{opacity:.45;cursor:default}
+input[type=text],input[type=date],select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.kpi small{color:var(--mut);display:block}.kpi b{font-size:19px;font-variant-numeric:tabular-nums}
+nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:12px}
+nav button{background:none;color:var(--mut);border-radius:0;border-bottom:3px solid transparent;margin:0}
+nav button.on{color:var(--ink);border-bottom-color:var(--blue);font-weight:600}
+.scroll{overflow:auto;max-height:520px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--card);color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td input.money{width:120px;text-align:right}
+.fict{background:var(--wb);color:var(--warn);padding:10px 14px;border-radius:8px;margin-bottom:12px;font-weight:600}
+textarea{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+td.w{white-space:normal;min-width:220px}
+.tag{border-radius:12px;padding:1px 8px;font-size:12px}
+.t-ok{background:var(--ob);color:var(--ok)}.t-warn{background:var(--wb);color:var(--warn)}.t-bad{background:var(--bb);color:var(--bad)}
+.note{color:var(--mut);font-size:12.5px}
+.hide{display:none}
+progress{width:100%}
+</style>
+</head>
+<body>
+<header>
+<h1>Recuperador de Créditos do Simples Nacional</h1>
+<p id="sub">Módulo 1: importação e saneamento dos documentos fiscais</p>
+<div class="mods" id="mods"><button data-m="1" class="on">1 · Documentos</button><button data-m="2">2 · PGDAS-D e DAS</button><button data-m="3">3 · PIS/Cofins monofásico</button><button data-m="4">4 · ICMS-ST, ISS e exportação</button><button data-m="5">5 · Selic</button><button data-m="6">6 · Relatórios e pedido</button></div>
+</header>
+<main>
+<div id="fict" class="fict hide">DADOS FICTÍCIOS: declarações e pagamentos simulados, sem valor probatório. Não utilize para pedido de restituição ou compensação.</div>
+<section id="s1">
+<div class="card" id="drop">
+  <p><b>Arraste os arquivos XML ou ZIP</b> (NF-e, NFC-e, eventos de cancelamento e inutilizações), de vendas e de compras.</p>
+  <label class="btn">Selecionar arquivos<input id="files" type="file" multiple accept=".xml,.zip" hidden></label>
+  <button class="sec" id="demo">Carregar exemplo fictício</button>
+  <button class="sec" id="reset">Limpar</button>
+  <p class="note">Os arquivos selecionados são processados somente neste navegador e não são enviados nem armazenados. Ao fechar a página, os dados são perdidos.</p>
+  <progress id="prog" class="hide"></progress><div id="status" class="note" aria-live="polite"></div>
+</div>
+
+<div id="integra" class="card hide">
+<b>Integrações com fontes do governo</b>
+<p class="note">A distribuição nacional não substitui os arquivos de venda: as NF-e e NFC-e emitidas pela própria empresa devem ser importadas do emissor ou do portal estadual. As consultas ficam registradas no servidor.</p>
+<p class="note" id="integra-status">Informe a senha de acesso exibida no terminal do servidor.</p>
+<label>Senha de acesso: <input type="password" id="tk" autocomplete="off"></label> <button id="tkok">Conectar</button>
+<div id="integra-acoes" class="hide">
+<p><button data-i="selic">Atualizar Selic (Banco Central)</button><button data-i="ncm" class="sec">Validar NCM (Siscomex)</button></p>
+<p><button data-i="nfe">Capturar NF-e (Ambiente Nacional)</button><button data-i="sit" class="sec">Conferir cancelamentos (SEFA/PR)</button><button data-i="nfse" class="sec">Capturar NFS-e (ADN)</button></p>
+<p><label>Subclasse CNAE: <input type="text" id="cnae" size="10" maxlength="10"></label> <button data-i="cnae" class="sec">Consultar (IBGE)</button></p>
+</div>
+<div class="note" id="integra-msg" aria-live="polite"></div>
+<div id="integra-res"></div>
+</div>
+
+<div id="app" class="hide">
+<div class="card">
+  <label>Raiz ou CNPJ da empresa analisada: <input type="text" id="cnpj" size="22" maxlength="18"></label>
+  <button id="apply">Aplicar</button> <span class="note" id="empresa"></span>
+</div>
+<div class="kpis" id="kpis"></div>
+<div class="card">
+<nav id="tabs"></nav>
+<div id="view"></div>
+</div>
+<div class="card">
+  <b>Exportação</b><br>
+  <button data-x="comp">Competências (CSV)</button>
+  <button data-x="itens">Itens (CSV)</button>
+  <button data-x="ocor">Ocorrências (CSV)</button>
+  <button data-x="base">Base para os próximos módulos (JSON)</button>
+  <div class="note" id="xmsg"></div>
+</div>
+</div>
+
+<div class="card note">
+<b>Critérios do Módulo 1.</b> Receita do item: produto − desconto + frete + seguro + outras despesas, sem IPI e sem ICMS-ST destacados, apenas itens que compõem o total da nota. Vendas canceladas e descontos incondicionais não integram a receita bruta (LC nº 123/2006, art. 3º, § 1º); confirme se o desconto informado no XML é incondicional. A devolução é deduzida no mês do documento de devolução (conferir o art. 17 da Resolução CGSN nº 140/2018 em fonte oficial). A classificação por CFOP é uma triagem e os itens marcados como "revisar" ficam fora da receita até decisão. Prescrição: cinco anos do pagamento (CTN, art. 168, I; LC nº 118/2005, art. 3º). Sem a data real, estima-se o dia 20 do mês seguinte, ajustado apenas para fins de semana, sem considerar feriados ou prorrogações. Este módulo não lê NFS-e nem CF-e SAT e não apura crédito.
+</div>
+</section>
+
+<section id="s2" class="hide">
+<div class="card">
+  <b>Extratos e recibos do PGDAS-D (PDF)</b>
+  <p class="note">Selecione o extrato e, se houver, o recibo. A leitura ocorre neste navegador. CPF do responsável, IP e certificado não são capturados.</p>
+  <label class="btn">Selecionar PDF<input id="pdfin" type="file" accept=".pdf" multiple hidden></label>
+  <button class="sec" id="pdfclear">Remover extratos</button>
+  <div class="note" id="msgpdf" aria-live="polite"></div>
+  <div id="vpdf"></div>
+</div>
+<div class="card">
+  <b>Declarações e pagamentos (Anexo I)</b>
+  <p class="note">Preencha na tabela ou importe o modelo CSV. Receita total e monofásica são as <b>declaradas</b>.</p>
+  <button id="fill">Preencher com dados fictícios</button>
+  <label class="btn">Importar CSV<input id="csvin" type="file" accept=".csv" hidden></label>
+  <button class="sec" id="tpl">Baixar modelo CSV</button>
+  <div class="note" id="msg2" aria-live="polite"></div>
+</div>
+<div class="card" id="v2"></div>
+<div class="card note"><b>Critérios do Módulo 2.</b> Os extratos são recalculados apenas para Anexo III sem retenção, com ISS no próprio Município (1ª a 4ª faixas), e para revenda simples no Anexo I; as demais atividades são lidas, mas não recalculadas. A tabela abaixo trata do Anexo I. Alíquota efetiva: (RBT12 × alíquota nominal − parcela a deduzir) ÷ RBT12 (LC nº 123/2006, art. 18, § 1º-A), com repartição do Anexo I na redação da LC nº 155/2016. O DAS recalculado considera somente revenda pelo Anexo I e a segregação monofásica declarada; não considera ICMS-ST, exportação, isenções, outros anexos, filiais com regras estaduais próprias, multa ou juros. Informe apenas o principal pago. Na 6ª faixa o ICMS fica fora do DAS.</div>
+</section>
+
+<section id="s3" class="hide">
+<div class="kpis" id="k3"></div>
+<div class="card">
+  <label><input type="checkbox" id="increv"> Incluir no total os grupos marcados como "revisar"</label>
+  <button class="sec" id="x3">Exportar apuração (CSV)</button><div class="note" id="msg3"></div>
+</div>
+<div class="card"><b>Apuração por competência</b><div id="v3"></div></div>
+<div class="card"><b>Classificação por NCM</b><p class="note">A decisão manual prevalece sobre a regra. Confira descrição, exceções "Ex" da TIPI e a nota de aquisição.</p><div id="v3n"></div></div>
+<div class="card note"><b>Critérios do Módulo 3.</b> Base legal da segregação: LC nº 123/2006, art. 18, § 4º-A, I, e § 12; Solução de Consulta Cosit nº 225/2017. Lei nº 10.147/2000, art. 1º, I: farmacêuticos e higiene pessoal, excluída a posição 33.06. Lei nº 10.485/2002: pneus e câmaras (40.11 e 40.13); as autopeças dos Anexos I e II não estão integralmente mapeadas (apenas 8708 é sinalizada para revisão). <b>Bebidas frias</b> (Lei nº 13.097/2015, arts. 14 e 28) têm enquadramento controvertido e ficam em "revisar". Combustíveis não estão mapeados. Excluem-se vendas de produção própria. O crédito é nominal, sem Selic; PIS e Cofins são demonstrados separadamente (art. 21, § 11). Tabela NCM parcial, a validar por vigência antes do uso real.</div>
+</section>
+<section id="s4" class="hide">
+<div class="card"><label><input type="checkbox" id="increv4"> Incluir no total o ICMS-ST com prova incompleta ("revisar")</label></div>
+<div class="card"><b>ICMS-ST e exportação (Anexo I)</b><p class="note">Informe o que já foi segregado no PGDAS-D. Campo vazio equivale a zero.</p><div id="v4"></div></div>
+<div class="card"><b>Prova da substituição tributária por NCM</b><div id="v4n"></div></div>
+<div class="card"><b>ISS retido e não segregado (extratos do Anexo III)</b><div id="v4i"></div></div>
+<div class="card note"><b>Critérios do Módulo 4.</b> LC nº 123/2006, art. 18, § 4º-A, I, II e IV, e §§ 12 a 14. A prova do ICMS-ST exige venda com CFOP 5405/6404, CSOSN 500 ou CST 60 e aquisição do mesmo NCM com indicação de substituição; nesse caso somam-se apenas os itens assim codificados. Os códigos não substituem a conferência da legislação do Estado e do período. A exportação é indicativa: o cálculo não separa a RBT12 dos mercados interno e externo (art. 18, § 15). O ISS depende de prova documental da retenção.</div>
+</section>
+
+<section id="s5" class="hide">
+<div class="kpis" id="k5"></div>
+<div class="card">
+<label>Mês da restituição ou compensação: <input type="month" id="ref"></label>
+<details><summary class="note">Acrescentar ou corrigir taxas Selic</summary><textarea id="selx" rows="4" cols="30" aria-label="Taxas adicionais" placeholder="11/2026;1,00"></textarea><br><button id="selapply">Aplicar taxas</button></details>
+<div class="note" id="msg5"></div>
+</div>
+<div class="card"><div id="v5"></div></div>
+<div class="card note"><b>Critérios do Módulo 5.</b> LC nº 123/2006, art. 21, § 6º: Selic acumulada do mês subsequente ao pagamento até o mês anterior ao da restituição ou compensação, mais 1% neste último. Taxas mensais de 11/2021 a 10/2026 conforme a série 4390 do Banco Central, consultada em 27/11/2026 (01 a 10/2021, de tabela secundária). Sem data real de pagamento, o valor é calculado por estimativa e não entra no total apto.</div>
+</section>
+
+<section id="s6" class="hide">
+<div class="card"><b>Relatório e roteiro</b><p class="note">O relatório reúne a memória por competência, tributo e ente, as pendências e o roteiro. É minuta de trabalho e requer revisão.</p>
+<button id="rhtml">Baixar relatório (HTML)</button><button class="sec" id="rcsv">Baixar memória (CSV)</button><div class="note" id="msg6"></div></div>
+<div class="card" id="v6"></div>
+</section>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
+const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const cents=s=>Math.round((parseFloat(s)||0)*100);
+const fcomp=c=>c.slice(5)+'/'+c.slice(0,4);
+const fdate=d=>d.toLocaleDateString('pt-BR');
+
+let docs=new Map(),cancels=new Map(),inuts=[],fileIssues=[],stats={files:0,dup:0},client='',result=null,tab='comp',pays={};
+function clearAll(){if(typeof overSt!=='undefined'){overSt={};issIn={};}docs=new Map();cancels=new Map();inuts=[];fileIssues=[];stats={files:0,dup:0};client='';result=null;pays={};decl={};over={};isFict=false;isDemo=false;}
+
+/* ---------- leitura ---------- */
+const all=(el,n)=>el?el.getElementsByTagNameNS('*',n):[];
+const one=(el,n)=>all(el,n)[0]||null;
+const txt=(el,n)=>one(el,n)?.textContent.trim()||'';
+const kid=(el,n)=>el?[...el.children].find(c=>c.localName===n)||null:null;
+const kt=(el,n)=>kid(el,n)?.textContent.trim()||'';
+
+function parseXml(text,name){
+  const x=new DOMParser().parseFromString(text.replace(/^﻿/,'').trim(),'application/xml');
+  if(x.getElementsByTagName('parsererror').length){fileIssues.push([name,'XML inválido ou corrompido']);return;}
+  const inf=all(x,'infNFe');
+  if(inf.length){for(const n of inf)parseNote(x,n,name);return;}
+  const evs=all(x,'infEvento');
+  if(evs.length){
+    const procs=all(x,'procEventoNFe').length?[...all(x,'procEventoNFe')]:[x.documentElement];
+    for(const p of procs){
+      const ev=one(one(p,'evento'),'infEvento')||one(p,'infEvento');
+      const type=txt(ev,'tpEvento');
+      if(type!=='110111'&&type!=='110112')continue;
+      const ret=one(one(p,'retEvento'),'infEvento'),st=txt(ret,'cStat'),key=txt(ev,'chNFe');
+      if(['135','136','155'].includes(st))cancels.set(key,true);
+      else if(!cancels.has(key))cancels.set(key,false);
+    }
+    return;
+  }
+  const inut=one(x,'retInutNFe');
+  if(inut){
+    if(txt(inut,'cStat')==='102')inuts.push({cnpj:norm(txt(inut,'CNPJ')),mod:txt(inut,'mod'),serie:+txt(inut,'serie'),ini:+txt(inut,'nNFIni'),fim:+txt(inut,'nNFFin')});
+    return;
+  }
+  fileIssues.push([name,'Leiaute não suportado neste módulo ('+x.documentElement.localName+')']);
+}
+
+function parseNote(x,inf,name){
+  const ide=kid(inf,'ide'),emit=kid(inf,'emit'),dest=kid(inf,'dest');
+  const key=(inf.getAttribute('Id')||'').replace(/^NFe/,'');
+  const prot=[...all(x,'infProt')].find(p=>txt(p,'chNFe')===key);
+  const items=[];
+  for(const det of [...inf.children].filter(c=>c.localName==='det')){
+    const p=kid(det,'prod'),imp=kid(det,'imposto');
+    const icms=kid(imp,'ICMS')?.firstElementChild,pis=kid(imp,'PIS')?.firstElementChild,cof=kid(imp,'COFINS')?.firstElementChild;
+    const compoe=kt(p,'indTot')!=='0';
+    items.push({n:+det.getAttribute('nItem'),cod:kt(p,'cProd'),desc:kt(p,'xProd'),ncm:kt(p,'NCM'),cest:kt(p,'CEST'),cfop:kt(p,'CFOP'),
+      csosn:kt(icms,'CSOSN'),cstIcms:kt(icms,'CST'),cstPis:kt(pis,'CST'),cstCofins:kt(cof,'CST'),compoe,
+      valor:compoe?cents(kt(p,'vProd'))-cents(kt(p,'vDesc'))+cents(kt(p,'vFrete'))+cents(kt(p,'vSeg'))+cents(kt(p,'vOutro')):0,
+      desconto:cents(kt(p,'vDesc')),icmsSt:cents(kt(icms,'vICMSST')),icmsStRet:cents(kt(icms,'vICMSSTRet'))});
+  }
+  const d={key,arquivo:name,mod:kt(ide,'mod'),serie:+kt(ide,'serie'),num:+kt(ide,'nNF'),data:(kt(ide,'dhEmi')||kt(ide,'dEmi')).slice(0,10),
+    tpNF:kt(ide,'tpNF'),fin:kt(ide,'finNFe'),amb:kt(ide,'tpAmb'),
+    emit:norm(kt(emit,'CNPJ')||kt(emit,'CPF')),emitNome:kt(emit,'xNome'),crt:kt(emit,'CRT'),
+    dest:norm(kt(dest,'CNPJ')||kt(dest,'CPF')),destNome:kt(dest,'xNome'),status:prot?txt(prot,'cStat'):'',items};
+  if(!d.key||!/^\d{4}-\d{2}-\d{2}$/.test(d.data)){fileIssues.push([name,'Documento sem chave ou data de emissão']);return;}
+  const old=docs.get(d.key);
+  if(old){stats.dup++;if(old.status||!d.status)return;}
+  docs.set(d.key,d);
+}
+
+function decode(buf){
+  const head=new TextDecoder('ascii').decode(buf.slice(0,200));
+  return new TextDecoder(/encoding=["'](iso-8859-1|windows-1252|latin1)/i.test(head)?'windows-1252':'utf-8').decode(buf);
+}
+async function readZip(blob,name,depth){
+  const tailStart=Math.max(0,blob.size-65558);
+  const tail=new DataView(await blob.slice(tailStart).arrayBuffer());
+  let e=-1;for(let i=tail.byteLength-22;i>=0;i--)if(tail.getUint32(i,true)===0x06054b50){e=i;break;}
+  if(e<0)throw new Error('ZIP inválido');
+  const count=tail.getUint16(e+10,true),size=tail.getUint32(e+12,true),off=tail.getUint32(e+16,true);
+  if(count===0xffff||off===0xffffffff)throw new Error('ZIP64 não suportado: divida o arquivo em lotes menores');
+  const cd=new DataView(await blob.slice(off,off+size).arrayBuffer());
+  let p=0;
+  for(let i=0;i<count;i++){
+    if(cd.getUint32(p,true)!==0x02014b50)throw new Error('Diretório do ZIP corrompido');
+    const flag=cd.getUint16(p+8,true),method=cd.getUint16(p+10,true),csize=cd.getUint32(p+20,true),
+      nl=cd.getUint16(p+28,true),xl=cd.getUint16(p+30,true),cl=cd.getUint16(p+32,true),lh=cd.getUint32(p+42,true);
+    const fn=new TextDecoder().decode(new Uint8Array(cd.buffer,p+46,nl));
+    p+=46+nl+xl+cl;
+    if(!/\.(xml|zip)$/i.test(fn))continue;
+    try{
+      if(flag&1)throw new Error('arquivo protegido por senha');
+      if(method!==0&&method!==8)throw new Error('compactação não suportada');
+      const h=new DataView(await blob.slice(lh,lh+30).arrayBuffer());
+      const start=lh+30+h.getUint16(26,true)+h.getUint16(28,true);
+      let data=blob.slice(start,start+csize);
+      if(method===8)data=await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+      if(/\.zip$/i.test(fn)){if(depth<3)await readZip(data,fn,depth+1);else fileIssues.push([fn,'ZIP aninhado além do limite']);}
+      else{stats.files++;parseXml(decode(new Uint8Array(await data.arrayBuffer())),fn);}
+    }catch(err){fileIssues.push([fn,err.message]);}
+    if(i%100===0){$('#status').textContent=`${name}: ${i+1} de ${count}`;await new Promise(r=>setTimeout(r));}
+  }
+}
+let busy=false;
+async function load(list){
+  if(busy||!list.length)return;busy=true;
+  if(isDemo){clearAll();$('#app').classList.add('hide');$('#increv').checked=false;}
+  else if(isFict){decl={};pays={};isFict=false;}
+  $('#prog').classList.remove('hide');
+  let i=0;
+  for(const f of list){
+    try{
+      if(/\.zip$/i.test(f.name))await readZip(f,f.name,0);
+      else if(/\.xml$/i.test(f.name)){stats.files++;parseXml(decode(new Uint8Array(await f.arrayBuffer())),f.name);}
+      else fileIssues.push([f.name,'Extensão não suportada']);
+    }catch(err){fileIssues.push([f.name,err.message]);}
+    if(++i%50===0){$('#status').textContent=`${i} de ${list.length} arquivos`;await new Promise(r=>setTimeout(r));}
+  }
+  $('#prog').classList.add('hide');
+  $('#status').textContent=`${stats.files} XML lidos · ${docs.size} documentos únicos · ${stats.dup} duplicidades descartadas`;
+  if(!client)client=detect();
+  $('#cnpj').value=client;
+  consolidate();aplica();refresh();busy=false;
+}
+function detect(){
+  const m=new Map();
+  for(const d of docs.values())if(d.emit.length===14&&['1','2','4'].includes(d.crt)){const r=d.emit.slice(0,8);m.set(r,(m.get(r)||0)+1);}
+  if(!m.size)for(const d of docs.values())for(const c of [d.emit,d.dest])if(c.length===14){const r=c.slice(0,8);m.set(r,(m.get(r)||0)+1);}
+  return [...m].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+}
+
+/* ---------- classificação por CFOP ---------- */
+const set=(bases,pref)=>new Set(pref.flatMap(p=>bases.map(b=>p+b)));
+const VENDA=new Set([...set(['101','102','103','104','105','106','109','110','111','112','113','114','115','118','119','120','122','123','124','125','251','252','253','254','255','256','257','258','301','302','303','304','305','306','307','351','352','353','354','355','356','357','359','360','401','402','403','405','651','652','653','654','655','656','667','932','933'],['5','6']),'6107','6108','6404']);
+const EXPORT=new Set(['5501','5502','6501','6502','7101','7102','7105','7106','7127','7301','7358','7501','7651','7654','7667']);
+const REVISAR=set(['116','117','922','929','949'],['5','6','7']);
+const DEV_ENTRADA=set(['201','202','203','204','205','206','207','410','411','503','504','660','661','662'],['1','2']);
+['3201','3202','3211','3503'].forEach(c=>DEV_ENTRADA.add(c));
+const DEV_TERCEIRO=set(['201','202','210','410','411','412','413','503','556','660','661','662'],['5','6']);
+
+function nature(d,it){
+  const own=d.emit.startsWith(client),toMe=d.dest.startsWith(client),c=it.cfop;
+  if(own){
+    if(d.fin==='3')return 'revisar';
+    if(d.tpNF==='1'){
+      if(EXPORT.has(c))return 'exportacao';
+      if(VENDA.has(c))return 'venda';
+      if(REVISAR.has(c))return 'revisar';
+      return 'outras_saidas';
+    }
+    if(DEV_ENTRADA.has(c))return 'devolucao_venda';
+    if(c.endsWith('949'))return 'revisar';
+    return 'entrada';
+  }
+  if(toMe){
+    if(d.tpNF!=='1')return 'ignorado';
+    if(DEV_TERCEIRO.has(c))return 'devolucao_venda';
+    if(d.fin==='4')return 'revisar';
+    if(VENDA.has(c))return 'compra';
+    return 'entrada';
+  }
+  return 'ignorado';
+}
+function payEstimate(comp){
+  let [y,m]=comp.split('-').map(Number);
+  const d=new Date(y,m,20);
+  while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()+1);
+  return d;
+}
+function prescription(comp){
+  const real=pays[comp],pay=real?new Date(real+'T00:00:00'):payEstimate(comp);
+  const lim=new Date(pay);lim.setFullYear(lim.getFullYear()+5);
+  const today=new Date();today.setHours(0,0,0,0);
+  const days=Math.round((lim-today)/864e5);
+  const [label,cls]=days<0?['Prazo esgotado','t-bad']:days<=60?[`Urgente: ${days} dias`,'t-bad']:days<=180?[`Atenção: ${days} dias`,'t-warn']:['No prazo','t-ok'];
+  return{lim,days,label,cls,estim:!real};
+}
+
+/* ---------- consolidação ---------- */
+function consolidate(){
+  const comps=new Map(),rows=[],occ=[],prods=new Map(),nums=new Map(),crtBad=new Set(),crt2=new Set();
+  const cnt={validas:0,canceladas:0,excluidas:0,terceiros:0};let nome='';
+  const add=(o,d,msg)=>occ.push({tipo:o,doc:d,msg});
+  for(const [f,m] of fileIssues)add('Arquivo',f,m);
+  for(const d of docs.values()){
+    const own=d.emit.startsWith(client),toMe=d.dest.startsWith(client);
+    if(!own&&!toMe){cnt.terceiros++;continue;}
+    if(own&&!nome)nome=d.emitNome;
+    if(d.amb==='2'){cnt.excluidas++;add('Homologação',d.key,'Emitida em ambiente de testes: excluída');continue;}
+    if(own){const k=[d.emit,d.mod,d.serie].join('|');if(!nums.has(k))nums.set(k,new Set());nums.get(k).add(d.num);}
+    if(cancels.get(d.key)===true||['101','151'].includes(d.status)){cnt.canceladas++;continue;}
+    if(cancels.get(d.key)===false)add('Cancelamento',d.key,'Evento sem homologação no arquivo: nota mantida, conferir no portal');
+    if(!['100','150'].includes(d.status)){cnt.excluidas++;add('Autorização',d.key,d.status?`Situação ${d.status}: excluída`:'XML sem protocolo de autorização: excluída');continue;}
+    cnt.validas++;
+    const comp=d.data.slice(0,7);
+    if(own&&d.tpNF==='1'){if(d.crt==='3')crtBad.add(comp);if(d.crt==='2')crt2.add(comp);}
+    if(own&&d.fin==='2')add('Complementar',d.key,'Nota complementar: conferir vinculação à nota original');
+    const flagged=new Set();
+    for(const it of d.items){
+      const nat=nature(d,it);
+      if(nat==='ignorado')continue;
+      if(!comps.has(comp))comps.set(comp,{comp,venda:0,exportacao:0,devolucao_venda:0,revisar:0,compra:0,docs:new Set()});
+      const c=comps.get(comp);c.docs.add(d.key);
+      if(nat in c)c[nat]+=it.valor;
+      rows.push({comp,nat,d,it});
+      if(nat==='venda'||nat==='exportacao'){
+        const k=[it.ncm,it.cfop,it.csosn||it.cstIcms,it.cstPis,it.cstCofins].join('|');
+        let p=prods.get(k);if(!p)prods.set(k,p={ncm:it.ncm,cfop:it.cfop,icms:it.csosn||it.cstIcms,pis:it.cstPis,cof:it.cstCofins,ex:it.desc,qt:0,valor:0});
+        p.qt++;p.valor+=it.valor;
+        if(!/^\d{8}$/.test(it.ncm)||it.ncm==='00000000'){if(!flagged.has('ncm')){flagged.add('ncm');add('NCM',d.key,'Item de venda com NCM ausente ou genérico');}}
+      }
+      if(nat==='revisar'&&!flagged.has(it.cfop)){flagged.add(it.cfop);add('Revisar',d.key,`CFOP ${it.cfop}, finalidade ${d.fin}: definir se integra a receita`);}
+    }
+  }
+  for(const [key,ok] of cancels)if(ok&&!docs.has(key))add('Cancelamento',key,'Cancelamento homologado sem o XML da nota');
+  for(const [k,s] of nums){
+    const [cnpj,mod,serie]=k.split('|'),arr=[...s].sort((a,b)=>a-b),miss=[];
+    const inu=inuts.filter(i=>i.cnpj===cnpj&&i.mod===mod&&i.serie===+serie).map(i=>[i.ini,i.fim]);
+    for(let j=1;j<arr.length;j++){
+      let a=arr[j-1]+1;const b=arr[j]-1;
+      for(const [i,f] of inu.slice().sort((x,y)=>x[0]-y[0])){if(f<a||i>b)continue;if(i>a)miss.push([a,i-1]);a=f+1;}
+      if(a<=b)miss.push([a,b]);
+    }
+    if(miss.length){const total=miss.reduce((t,[a,b])=>t+b-a+1,0);add('Numeração',`CNPJ ${cnpj} · mod. ${mod} · série ${serie}`,`${total} número(s) ausente(s): ${miss.slice(0,8).map(([a,b])=>a===b?a:a+'–'+b).join(', ')}${miss.length>8?'…':''}`);}
+  }
+  const list=[...comps.values()].sort((a,b)=>a.comp.localeCompare(b.comp));
+  if(list.length){
+    let [y,m]=list[0].comp.split('-').map(Number);const end=list.at(-1).comp;
+    for(let g=0;g<600;g++){const k=`${y}-${String(m).padStart(2,'0')}`;if(k>end)break;if(!comps.has(k))add('Lacuna',fcomp(k),'Competência sem nenhum documento');if(++m>12){m=1;y++;}}
+  }
+  for(const c of [...crtBad].sort())add('Regime',fcomp(c),'Saídas com CRT 3 (regime normal): confirmar a opção pelo Simples');
+  for(const c of [...crt2].sort())add('Sublimite',fcomp(c),'Saídas com CRT 2: ICMS/ISS podem estar fora do DAS');
+  result={list,rows,occ,prods:[...prods.values()].sort((a,b)=>b.valor-a.valor),cnt,nome};
+  render();
+}
+
+/* ---------- telas ---------- */
+const TABS=[['comp','Competências'],['prod','Produtos vendidos'],['docs','Itens'],['occ','Ocorrências']];
+const NAT={venda:'Venda',exportacao:'Exportação',devolucao_venda:'Devolução de venda',revisar:'Revisar',compra:'Compra',entrada:'Outras entradas',outras_saidas:'Outras saídas'};
+const liq=c=>c.venda+c.exportacao-c.devolucao_venda;
+const table=(head,body)=>`<div class="scroll"><table><thead><tr>${head.map(h=>`<th class="${h[1]||''}">${h[0]}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="${head.length}">Nenhum registro.</td></tr>`}</tbody></table></div>`;
+function render(){
+  $('#app').classList.remove('hide');
+  const {list,occ,cnt,nome}=result,sum=k=>list.reduce((t,c)=>t+c[k],0);
+  $('#empresa').textContent=nome;
+  const urgent=list.filter(c=>{const p=prescription(c.comp);return p.days>=0&&p.days<=60}).length;
+  $('#kpis').innerHTML=[['Receita líquida apurada',brl(list.reduce((t,c)=>t+liq(c),0))],['Devoluções deduzidas',brl(sum('devolucao_venda'))],['Pendente de revisão',brl(sum('revisar'))],['Notas válidas / canceladas',`${cnt.validas} / ${cnt.canceladas}`],['Excluídas / de outros CNPJ',`${cnt.excluidas} / ${cnt.terceiros}`],['Competências urgentes (≤ 60 dias)',urgent]].map(([a,b])=>`<div class="kpi"><small>${a}</small><b>${b}</b></div>`).join('');
+  $('#tabs').innerHTML=TABS.map(([k,l])=>`<button data-t="${k}" class="${k===tab?'on':''}">${l}${k==='occ'?` (${occ.length})`:''}</button>`).join('');
+  view();
+}
+function view(){
+  const v=$('#view'),r=result;
+  if(tab==='comp')v.innerHTML=table([['Competência'],['Docs','n'],['Vendas','n'],['Exportação','n'],['Devoluções','n'],['Receita líquida','n'],['Revisar','n'],['Compras','n'],['Pagamento do DAS (real)'],['Limite'],['Situação']],
+    r.list.map(c=>{const p=prescription(c.comp);return`<tr><td>${fcomp(c.comp)}</td><td class="n">${c.docs.size}</td><td class="n">${brl(c.venda)}</td><td class="n">${brl(c.exportacao)}</td><td class="n">${brl(c.devolucao_venda)}</td><td class="n"><b>${brl(liq(c))}</b></td><td class="n">${brl(c.revisar)}</td><td class="n">${brl(c.compra)}</td><td><input type="date" data-p="${c.comp}" value="${esc(pays[c.comp]||'')}" aria-label="Pagamento ${fcomp(c.comp)}"></td><td>${fdate(p.lim)}${p.estim?' (est.)':''}</td><td><span class="tag ${p.cls}">${p.label}</span></td></tr>`}).join(''));
+  else if(tab==='prod')v.innerHTML=table([['NCM'],['CFOP'],['CSOSN/CST'],['CST PIS'],['CST Cofins'],['Exemplo de descrição'],['Itens','n'],['Valor','n']],
+    r.prods.slice(0,1000).map(p=>`<tr><td>${esc(p.ncm)}</td><td>${esc(p.cfop)}</td><td>${esc(p.icms)}</td><td>${esc(p.pis)}</td><td>${esc(p.cof)}</td><td class="w">${esc(p.ex)}</td><td class="n">${p.qt}</td><td class="n">${brl(p.valor)}</td></tr>`).join(''));
+  else if(tab==='docs')v.innerHTML=`<p class="note">Exibidos até 500 de ${r.rows.length} itens; a exportação contém todos.</p>`+table([['Data'],['Número','n'],['Natureza'],['CFOP'],['NCM'],['Descrição'],['Valor','n']],
+    r.rows.slice(0,500).map(x=>`<tr><td>${x.d.data.split('-').reverse().join('/')}</td><td class="n">${x.d.num}</td><td>${NAT[x.nat]}</td><td>${esc(x.it.cfop)}</td><td>${esc(x.it.ncm)}</td><td class="w">${esc(x.it.desc)}</td><td class="n">${brl(x.it.valor)}</td></tr>`).join(''));
+  else v.innerHTML=table([['Tipo'],['Documento ou referência'],['Ocorrência']],r.occ.slice(0,1000).map(o=>`<tr><td>${esc(o.tipo)}</td><td>${esc(o.doc)}</td><td class="w">${esc(o.msg)}</td></tr>`).join(''));
+}
+
+/* ---------- exportação ---------- */
+const num=c=>(c/100).toFixed(2).replace('.',',');
+const cell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s)&&!/^-?\d+(,\d+)?$/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"';};
+const csv=rows=>'﻿'+rows.map(r=>r.map(cell).join(';')).join('\r\n');
+function build(kind){
+  const r=result;
+  if(kind==='comp')return['competencias.csv',csv([['Competencia','Documentos','Vendas','Exportacao','Devolucoes','Receita liquida','Revisar','Compras','Pagamento informado','Limite','Limite estimado','Situacao'],...r.list.map(c=>{const p=prescription(c.comp);return[fcomp(c.comp),c.docs.size,num(c.venda),num(c.exportacao),num(c.devolucao_venda),num(liq(c)),num(c.revisar),num(c.compra),pays[c.comp]||'',fdate(p.lim),p.estim?'Sim':'Nao',p.label]})])];
+  if(kind==='itens')return['itens.csv',csv([['Competencia','Chave','Item','Numero','Modelo','Natureza','CFOP','NCM','CEST','CSOSN','CST ICMS','CST PIS','CST Cofins','Codigo','Descricao','Valor','Desconto','ICMS-ST','ICMS-ST retido'],...r.rows.map(({comp,nat,d,it})=>[fcomp(comp),"'"+d.key,it.n,d.num,d.mod,NAT[nat],it.cfop,it.ncm,it.cest,it.csosn,it.cstIcms,it.cstPis,it.cstCofins,it.cod,it.desc,num(it.valor),num(it.desconto),num(it.icmsSt),num(it.icmsStRet)])])];
+  if(kind==='ocor')return['ocorrencias.csv',csv([['Tipo','Referencia','Ocorrencia'],...r.occ.map(o=>[o.tipo,o.doc,o.msg])])];
+  return['base-recuperador.json',JSON.stringify({versao:2,modulo:3,dadosFicticios:isFict,declaracoes:decl,decisoesNcm:over,apuracaoMonofasica:apura(),creditos:creditos(),geradoEm:new Date().toISOString(),cnpjRaiz:client,empresa:r.nome,unidade:'centavos',pagamentos:pays,
+    competencias:r.list.map(c=>({...c,docs:c.docs.size,receitaLiquida:liq(c)})),
+    itens:r.rows.map(({comp,nat,d,it})=>({competencia:comp,natureza:nat,chave:d.key,data:d.data,modelo:d.mod,numero:d.num,emitente:d.emit,crt:d.crt,...it})),ocorrencias:r.occ})];
+}
+let downloads=null;
+const xbtns=[...document.querySelectorAll('[data-x]')];
+(async()=>{
+  try{downloads=window.claude?.use?await window.claude.use('downloads'):null;}catch(e){downloads=null;}
+  if(window.claude&&!downloads){xbtns.forEach(b=>b.disabled=true);$('#xmsg').textContent='Exportação indisponível nesta visualização.';}
+})();
+xbtns.forEach(b=>b.onclick=async()=>{
+  const [filename,data]=build(b.dataset.x);
+  try{
+    if(downloads)await downloads.save({filename,data});
+    else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+    else{$('#xmsg').textContent='A exportação ainda está sendo preparada; tente novamente.';return;}
+    $('#xmsg').textContent=filename+' gerado.';
+  }catch(e){$('#xmsg').textContent='O arquivo não foi salvo: '+(e?.message||e?.code||'operação recusada');}
+});
+
+/* ---------- exemplo fictício ---------- */
+function demoXml(){
+  const me='11222333000181',sup='99888777000166';
+  const note=(num,date,{emit=me,dest='',cfop='5102',ncm='30049099',v='100.00',tp='1',fin='1',mod='55',csosn='102'}={})=>{
+    const key=(date.replace(/-/g,'')+emit+String(num).padStart(9,'0')+mod).padEnd(44,'0').slice(0,44);
+    return[key,`<nfeProc><NFe><infNFe Id="NFe${key}"><ide><mod>${mod}</mod><serie>1</serie><nNF>${num}</nNF><dhEmi>${date}T10:00:00-03:00</dhEmi><tpNF>${tp}</tpNF><finNFe>${fin}</finNFe><tpAmb>1</tpAmb></ide><emit><CNPJ>${emit}</CNPJ><xNome>${emit===me?'Drogaria Exemplo Fictícia Ltda.':'Distribuidora Fictícia S.A.'}</xNome><CRT>${emit===me?1:3}</CRT></emit>${dest?`<dest><CNPJ>${dest}</CNPJ></dest>`:''}<det nItem="1"><prod><cProd>P${num}</cProd><xProd>Produto fictício ${ncm}</xProd><NCM>${ncm}</NCM><CFOP>${cfop}</CFOP><vProd>${v}</vProd></prod><imposto><ICMS><ICMSSN${csosn}><CSOSN>${csosn}</CSOSN></ICMSSN${csosn}></ICMS><PIS><PISOutr><CST>49</CST></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST></COFINSOutr></COFINS></imposto></det></infNFe></NFe><protNFe><infProt><chNFe>${key}</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>`];
+  };
+  const out=[];let n=1,last;
+  for(const [m,v] of [['2021-11','12500.00'],['2021-12','18200.50'],['2022-01','9800.00'],['2022-02','11100.00']]){
+    out.push(note(n++,m+'-05',{v}),note(n++,m+'-12',{cfop:'5405',ncm:'33051000',csosn:'500',v:'2300.00'}));
+    out.push(note(n++,m+'-15',{v:'3000.00',ncm:'19053100'}),note(n++,m+'-16',{v:'400.00',ncm:'33061000'}));
+    last=note(n++,m+'-18',{v:'500.00',ncm:'22021000'});out.push(last);
+  }
+  out.push(note(901,'2021-11-03',{emit:sup,dest:me,cfop:'5405',ncm:'19053100',v:'2500.00'}));
+  out.push(note(900,'2021-12-02',{emit:sup,dest:me,cfop:'5405',ncm:'33051000',v:'4000.00'}));
+  out.push(note(n+2,'2022-02-25',{tp:'0',fin:'4',cfop:'1202',v:'150.00'}));
+  out.push([null,`<procEventoNFe><evento><infEvento><chNFe>${last[0]}</chNFe><tpEvento>110111</tpEvento></infEvento></evento><retEvento><infEvento><cStat>135</cStat></infEvento></retEvento></procEventoNFe>`]);
+  return out.map(x=>x[1]);
+}
+
+
+/* ========== Módulos 2 e 3 ========== */
+let decl={},over={},isFict=false,isDemo=false,stage=1;
+const FAIXAS=[[18000000,.04,0],[36000000,.073,594000],[72000000,.095,1386000],[180000000,.107,2250000],[360000000,.143,8730000],[480000000,.19,37800000]];
+const REP=[[5.5,3.5,12.74,2.76,41.5,34],[5.5,3.5,12.74,2.76,41.5,34],[5.5,3.5,12.74,2.76,42,33.5],[5.5,3.5,12.74,2.76,42,33.5],[5.5,3.5,12.74,2.76,42,33.5],[13.5,10,28.27,6.13,42.1,0]];
+function das(rbt,total,mono,st=0,exp=0){
+  const f=FAIXAS.findIndex(x=>rbt<=x[0]);if(f<0||rbt<0)return null;
+  const [,al,pd]=FAIXAS[f],ae=rbt>0?(rbt*al-pd)/rbt:al;
+  const t=REP[f].map((p,i)=>Math.round((i===2||i===3?total-mono-exp:i===5?total-st-exp:total)*ae*p/100));
+  return{faixa:f+1,ae,cofins:t[2],pis:t[3],icms:t[5],total:t.reduce((a,b)=>a+b,0)};
+}
+const money=s=>{s=String(s??'').replace(/[R$\s]/g,'');if(s==='')return null;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return /^\d+(\.\d+)?$/.test(s)?Math.round(+s*100):null;};
+const complete=d=>d&&['rbt','total','mono','pago'].every(k=>d[k]!=null);
+function conc(c){
+  const d=decl[c.comp];if(!complete(d))return{status:'Sem declaração',cls:'t-warn'};
+  const st=d.st||0,exp=d.exp||0;
+  if(d.mono+exp>d.total||st+exp>d.total)return{status:'Parcelas segregadas maiores que o total',cls:'t-bad'};
+  const x=das(d.rbt,d.total,d.mono,st,exp);if(!x)return{status:'RBT12 fora do limite',cls:'t-bad'};
+  const dr=liq(c)-d.total,dd=d.pago-x.total,flags=[];
+  if(Math.abs(dr)>1)flags.push('Receita divergente');
+  if(dd<-5)flags.push('DAS pago a menor');
+  if(dd>5)flags.push('DAS pago a maior');
+  return{x,dr,dd,status:flags.join(' · ')||'Conciliado',cls:flags.length?(dr>1||dr<-1||dd<-5?'t-bad':'t-warn'):'t-ok'};
+}
+function ruleNcm(n){
+  const s=(...p)=>p.some(x=>n.startsWith(x));
+  if(s('30039056','30049046'))return['nao','Exceção expressa, Lei 10.147'];
+  if(s('3001','3003','3004','30063','30029020','30029092','30029099','30051010','30066000'))return s('30063')&&!s('3006301','3006302')?['revisar','Conferir item da posição 3006.30']:['mono','Lei 10.147: farmacêuticos'];
+  if(s('3002'))return['revisar','Posição 3002 reestruturada: conferir código'];
+  if(s('3306'))return['nao','Posição 33.06 excluída da Lei 10.147'];
+  if(s('3303','3304','3305','3307','34012010','96032100'))return['mono','Lei 10.147: higiene e perfumaria'];
+  if(s('34011190'))return['revisar','Lei 10.147: conferir Ex 01'];
+  if(s('4011','4013'))return['mono','Lei 10.485: pneus e câmaras'];
+  if(s('8708'))return['revisar','Autopeça: conferir Anexos da Lei 10.485'];
+  if(s('2201','2202','2203','21069010'))return['revisar','Bebida fria: tese controvertida (Lei 13.097)'];
+  return['nao','Sem regra mapeada'];
+}
+const PROPRIA=new Set(set(['101','103','105','109','111','116','118','122','401','402','651','652','653'],['5','6']));PROPRIA.add('6107');
+const effective=n=>{const o=over[n];if(o)return o;const r=ruleNcm(n)[0];return r==='revisar'&&$('#increv').checked?'mono':r;};
+function apura(){
+  const by=new Map();
+  for(const {comp,nat,it} of result.rows){
+    if(nat!=='venda'&&nat!=='devolucao_venda')continue;
+    if(nat==='venda'&&PROPRIA.has(it.cfop))continue;
+    const e=effective(it.ncm);if(e==='nao')continue;
+    const v=nat==='venda'?it.valor:-it.valor,o=by.get(comp)||{mono:0,rev:0};
+    o[e==='mono'?'mono':'rev']+=v;by.set(comp,o);
+  }
+  return result.list.map(c=>{
+    const o=by.get(c.comp)||{mono:0,rev:0},k=conc(c),d=decl[c.comp],p=prescription(c.comp);
+    const r={comp:c.comp,id:o.mono,rev:o.rev,decl:d?.mono??null,base:0,pis:0,cofins:0,cred:0,bucket:'sem',status:'Sem declaração',cls:'t-warn'};
+    if(c.comp>'2026-12'){r.status='Após 2026: CBS';return r;}
+    if(!k.x)return r.status=k.status,r;
+    r.base=Math.max(0,Math.min(o.mono-d.mono,d.total-d.mono-(d.exp||0)));
+    const novo=das(d.rbt,d.total,d.mono+r.base,d.st||0,d.exp||0);
+    r.pis=k.x.pis-novo.pis;r.cofins=k.x.cofins-novo.cofins;r.cred=r.pis+r.cofins;
+    if(!r.cred){r.bucket='zero';r.status='Sem diferença';r.cls='t-ok';}
+    else if(p.days<0){r.bucket='presc';r.status='Prazo esgotado';r.cls='t-bad';}
+    else if(k.dd<-5){r.bucket='conf';r.status='Conferir: DAS pago a menor';r.cls='t-bad';}
+    else if(Math.abs(k.dr)>1){r.bucket='conf';r.status='Conferir: receita divergente';r.cls='t-warn';}
+    else if(!pays[c.comp]){r.bucket='conf';r.status='Conferir: data do pagamento';r.cls='t-warn';}
+    else if(c.revisar){r.bucket='conf';r.status='Conferir: CFOP pendente';r.cls='t-warn';}
+    else{r.bucket='ok';r.status='Apto à conferência final';r.cls='t-ok';}
+    return r;
+  });
+}
+function render2(){
+  if(!result){$('#v2').innerHTML='Importe os documentos no Módulo 1.';return;}
+  const inp=(c,k)=>`<input class="money" type="text" inputmode="decimal" data-d="${c}" data-k="${k}" aria-label="${k} ${fcomp(c)}" value="${decl[c]?.[k]!=null?num(decl[c][k]):''}">`;
+  $('#v2').innerHTML=table([['Competência'],['RBT12'],['Receita declarada'],['Monofásica declarada'],['DAS pago (principal)'],['Data do pagamento'],['Receita XML','n'],['XML − declarada','n'],['Faixa','n'],['Alíq. efetiva','n'],['DAS recalculado','n'],['Pago − recalculado','n'],['Conciliação']],
+    result.list.map(c=>{const k=conc(c);return`<tr><td>${fcomp(c.comp)}</td><td>${inp(c.comp,'rbt')}</td><td>${inp(c.comp,'total')}</td><td>${inp(c.comp,'mono')}</td><td>${inp(c.comp,'pago')}</td><td><input type="date" data-p="${c.comp}" value="${esc(pays[c.comp]||'')}" aria-label="Pagamento ${fcomp(c.comp)}"></td><td class="n">${brl(liq(c))}</td><td class="n">${k.x?brl(k.dr):'-'}</td><td class="n">${k.x?k.x.faixa+'ª':'-'}</td><td class="n">${k.x?(k.x.ae*100).toFixed(4).replace('.',',')+'%':'-'}</td><td class="n">${k.x?brl(k.x.total):'-'}</td><td class="n">${k.x?brl(k.dd):'-'}</td><td><span class="tag ${k.cls}">${k.status}</span></td></tr>`}).join(''));
+}
+function render3(){
+  if(!result){$('#k3').innerHTML='';$('#v3').innerHTML='Importe os documentos no Módulo 1.';$('#v3n').innerHTML='';return;}
+  const a=apura(),sum=b=>a.filter(r=>r.bucket===b).reduce((t,r)=>t+r.cred,0);
+  const urg=a.filter(r=>{const d=prescription(r.comp).days;return(r.bucket==='ok'||r.bucket==='conf')&&d<=60}).reduce((t,r)=>t+r.cred,0);
+  $('#k3').innerHTML=[['Diferença apta à conferência final (nominal)',sum('ok')],['Em conferência (não somada)',sum('conf')],['Prazo esgotado',sum('presc')],['Das duas primeiras, urgente (≤ 60 dias)',urg]].map(([l,v])=>`<div class="kpi"><small>${l}</small><b>${brl(v)}</b></div>`).join('');
+  $('#v3').innerHTML=table([['Competência'],['Monofásica identificada','n'],['Em "revisar"','n'],['Já declarada','n'],['Base a segregar','n'],['PIS','n'],['Cofins','n'],['Total','n'],['Limite'],['Situação']],
+    a.map(r=>`<tr><td>${fcomp(r.comp)}</td><td class="n">${brl(r.id)}</td><td class="n">${brl(r.rev)}</td><td class="n">${r.decl==null?'-':brl(r.decl)}</td><td class="n">${brl(r.base)}</td><td class="n">${brl(r.pis)}</td><td class="n">${brl(r.cofins)}</td><td class="n"><b>${brl(r.cred)}</b></td><td>${fdate(prescription(r.comp).lim)}</td><td><span class="tag ${r.cls}">${r.status}</span></td></tr>`).join(''));
+  const m=new Map();
+  for(const {nat,it} of result.rows)if(nat==='venda'){const o=m.get(it.ncm)||{v:0,d:it.desc};o.v+=it.valor;m.set(it.ncm,o);}
+  const L={mono:'Monofásico',revisar:'Revisar',nao:'Não segregar'};
+  $('#v3n').innerHTML=table([['NCM'],['Exemplo'],['Vendas','n'],['Regra'],['Fundamento'],['Decisão']],
+    [...m].sort((a,b)=>b[1].v-a[1].v).map(([n,o])=>{const [r,why]=ruleNcm(n);return`<tr><td>${esc(n)}</td><td class="w">${esc(o.d)}</td><td class="n">${brl(o.v)}</td><td><span class="tag ${r==='mono'?'t-ok':r==='revisar'?'t-warn':''}">${L[r]}</span></td><td class="w">${why}</td><td><select data-n="${esc(n)}" aria-label="Decisão NCM ${esc(n)}"><option value="">Seguir regra</option><option value="mono" ${over[n]==='mono'?'selected':''}>Segregar</option><option value="nao" ${over[n]==='nao'?'selected':''}>Não segregar</option></select></td></tr>`}).join(''));
+}
+function refresh(){$('#fict').classList.toggle('hide',!isFict);if(stage===2)render2();if(stage===3)render3();if(stage===4)render4();if(stage===5)render5();if(stage===6)render6();}
+const SUBS=['importação e saneamento dos documentos fiscais','PGDAS-D e DAS: declarações e conciliação','PIS/Cofins monofásico','ICMS-ST, ISS e exportação','atualização pela Selic','relatórios e roteiro do pedido'];
+function go(m){stage=m;[1,2,3,4,5,6].forEach(i=>$('#s'+i).classList.toggle('hide',i!==m));document.querySelectorAll('#mods button').forEach(b=>b.classList.toggle('on',+b.dataset.m===m));$('#sub').textContent=`Módulo ${m}: ${SUBS[m-1]}`;refresh();}
+function fillFict(){
+  if(!result?.list.length){$('#msg2').textContent='Carregue os documentos no Módulo 1.';return;}
+  decl={};pays={};isFict=true;
+  result.list.forEach((c,i)=>{
+    const total=Math.max(0,liq(c)-(i===3?150000:0)),mono=i===2?230000:0,rbt=[42000000,45500000,76000000,79000000][i%4];
+    decl[c.comp]={rbt,total,mono,pago:das(rbt,total,mono).total+(i===1?5000:0)};
+    const d=payEstimate(c.comp);pays[c.comp]=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  });
+  $('#msg2').textContent='Dados fictícios preenchidos, com divergências propositais para teste.';render();refresh();
+}
+async function save(filename,data,out){
+  try{
+    if(downloads)await downloads.save({filename,data});
+    else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+    else{$(out).textContent='Exportação indisponível nesta visualização.';return;}
+    $(out).textContent=filename+' gerado.';
+  }catch(e){$(out).textContent='O arquivo não foi salvo: '+(e?.message||e?.code||'operação recusada');}
+}
+const HEAD=['competencia','rbt12','receita_total','receita_monofasica_declarada','das_pago','data_pagamento'];
+$('#tpl').onclick=()=>save('modelo-pgdas.csv',csv([HEAD,...(result?.list||[]).map(c=>[fcomp(c.comp),'','','','',''])]),'#msg2');
+$('#csvin').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(!result){$('#msg2').textContent='Importe primeiro os documentos no Módulo 1.';return;}
+  const lines=(await f.text()).replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim());
+  const cells=l=>l.split(';').map(x=>x.trim().replace(/^"|"$/g,''));
+  if(cells(lines[0]||'').join().toLowerCase()!==HEAD.join()){$('#msg2').textContent='Cabeçalho diferente do modelo.';return;}
+  if(isFict){decl={};pays={};isFict=false;}
+  let ok=0;const bad=[];
+  for(const l of lines.slice(1)){
+    const [c,r,t,m,p,dt]=cells(l),mm=/^(\d{2})\/(\d{4})$/.exec(c||''),comp=mm&&`${mm[2]}-${mm[1]}`;
+    if(!comp||!result.list.some(x=>x.comp===comp)){bad.push(c);continue;}
+    const d={rbt:money(r),total:money(t),mono:money(m),pago:money(p)};
+    if(!complete(d)){bad.push(c);continue;}
+    decl[comp]=d;ok++;
+    const br=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dt||'');
+    if(br)pays[comp]=`${br[3]}-${br[2]}-${br[1]}`;else if(/^\d{4}-\d{2}-\d{2}$/.test(dt||''))pays[comp]=dt;
+  }
+  $('#msg2').textContent=`${ok} competência(s) importada(s).${bad.length?' Ignoradas (sem XML ou valores inválidos): '+bad.join(', '):''}`;render();refresh();
+};
+$('#fill').onclick=fillFict;
+$('#mods').onclick=e=>{const m=e.target.dataset.m;if(m)go(+m);};
+$('#increv').onchange=refresh;
+$('#v3n').addEventListener('change',e=>{const n=e.target.dataset.n;if(n!==undefined){if(e.target.value)over[n]=e.target.value;else delete over[n];render3();}});
+$('#v2').addEventListener('change',e=>{
+  const {d,k,p}=e.target.dataset;
+  if(d){(decl[d]||={})[k]=money(e.target.value);}
+  else if(p){if(e.target.value)pays[p]=e.target.value;else delete pays[p];render();}
+  else return;
+  const sc=$('#v2 .scroll'),x=sc.scrollLeft,y=sc.scrollTop;
+  setTimeout(()=>{const a=document.activeElement,key=a?.dataset&&(a.dataset.d?`[data-d="${a.dataset.d}"][data-k="${a.dataset.k}"]`:a.dataset.p?`[data-p="${a.dataset.p}"]`:null);render2();const n=$('#v2 .scroll');n.scrollLeft=x;n.scrollTop=y;if(key)$('#v2 '+key)?.focus();});
+});
+$('#x3').onclick=()=>{
+  if(!result)return;
+  save(isFict?'monofasico-FICTICIO.csv':'monofasico.csv',csv([...(isFict?[['DADOS FICTICIOS - SEM VALOR PROBATORIO']]:[]),['Competencia','Identificada','Em revisar','Ja declarada','Base a segregar','PIS','Cofins','Total','Situacao'],...apura().map(r=>[fcomp(r.comp),num(r.id),num(r.rev),r.decl==null?'':num(r.decl),num(r.base),num(r.pis),num(r.cofins),num(r.cred),r.status]),[],['NCM','Decisao manual'],...Object.entries(over),['Grupos revisar incluidos',$('#increv').checked?'Sim':'Nao']]),'#msg3');
+};
+
+
+/* ---------- extrato e recibo do PGDAS-D ---------- */
+let extr=new Map(),recs=new Map();
+const NUM='\\d{1,3}(?:\\.\\d{3})*,\\d{2}';
+const TRIB=['IRPJ','CSLL','Cofins','PIS','CPP','ICMS','IPI','ISS'];
+function parsePgdas(text){
+  const g=(re,t=text)=>t.match(re)?.[1]??null,m$=v=>v==null?null:money(v);
+  if(/RECIBO DE ENTREGA DA APURA/i.test(text)){
+    const l=text.match(new RegExp(`(\\d{2}/\\d{4})\\s+(\\d{17})\\s+R\\$ (${NUM})\\s+R\\$ (${NUM})\\s+R\\$ (${NUM})\\s+R\\$ (${NUM})`));
+    if(!l)throw new Error('recibo em leiaute não reconhecido');
+    return{tipo:'recibo',pa:l[1],apuracao:l[2],receita:money(l[3]),debito:money(l[4]),numero:g(/Número do Recibo\s+([\d.\-]+)/),retificadora:/Declaração Retificadora/i.test(text)};
+  }
+  if(!/Extrato do Simples Nacional/i.test(text))throw new Error('não é extrato nem recibo do PGDAS-D');
+  const cnpj=norm(g(/CNPJ Básico:\s*([0-9A-Z.]{8,12})/)),pa=g(/Período de Apuração \(PA\):\s*(\d{2}\/\d{4})/),apuracao=g(/Informações da Apuração\s+(\d{17})/);
+  const rpa=m$(g(new RegExp(`\\(RPA\\)[^\\n]*?${NUM}\\s+${NUM}\\s+(${NUM})`)));
+  if(!cnpj||!pa||!apuracao||rpa==null)throw new Error('extrato em leiaute não reconhecido');
+  const tri=`${NUM}\\s+${NUM}\\s+(${NUM})`;
+  const rbt12=m$(g(new RegExp(`doze meses anteriores ao PA\\s+${tri}\\s+\\(RBT12\\)`))??g(new RegExp(`\\(RBT12\\)\\s+${tri}`)));
+  const rbt12p=m$(g(new RegExp(`proporcionalizada\\s*\\(RBT12p\\)\\s*${tri}`))??g(new RegExp(`doze meses anteriores ao PA\\s+${tri}\\s+proporcionalizada`)));
+  const ant=g(/Receitas Brutas Anteriores \(R\$\)([\s\S]*?)2\.3\)/)||'';
+  const hist={};for(const x of ant.matchAll(new RegExp(`(\\d{2})/(\\d{4})\\s+(${NUM})`,'g'))){const k=x[2]+'-'+x[1];hist[k]=(hist[k]||0)+money(x[3]);}
+  const folha=(g(/Folha de Salários Anteriores \(R\$\)\s*([\s\S]*?)2\.4\)/)||'').replace(/(^|\n)\s*\.\s*(?=\n|$)/g,'').trim();
+  const fator=g(/Fator r\s*=\s*([^\n]+)/);
+  const lines=text.split('\n').map(l=>l.trim()),nine=new RegExp(`^(?:${NUM}\\s+){8}${NUM}$`),ativ=[];
+  lines.forEach((l,i)=>{
+    const r=l.match(new RegExp(`^Receita Bruta Informada: R\\$ (${NUM})`));if(!r)return;
+    const d=[];for(let j=i-1;j>=0&&d.length<6;j--){if(/^\.|Valor do Débito|^Parcela|^Página/.test(lines[j])||nine.test(lines[j]))break;d.unshift(lines[j]);}
+    const v=lines.slice(i+1,i+5).find(x=>nine.test(x));
+    ativ.push({desc:d.join(' '),receita:money(r[1]),trib:v?v.split(/\s+/).map(money):null});
+  });
+  const tot=g(new RegExp(`Total Geral da Empresa[\\s\\S]*?((?:${NUM}\\s+){8}${NUM})`));
+  const dasl=[...text.matchAll(new RegExp(`Principal\\s+(${NUM})\\s+Multa\\s+(${NUM})\\s+Juros\\s+(${NUM})\\s+Total\\s+(${NUM})`,'g'))].map(x=>({principal:money(x[1]),multa:money(x[2]),juros:money(x[3]),total:money(x[4])}));
+  const venc=g(/Data limite para acolhimento:\s*(\d{2}\/\d{2}\/\d{4})/);
+  return{tipo:'extrato',cnpj,empresa:g(/Nome Empresarial:\s*([^\n]+)/),pa,apuracao,apurado:g(/Apurado em (\d{2}\/\d{2}\/\d{4} [\d:]+)/),gerado:g(/Gerado em (\d{2}\/\d{2}\/\d{4})/),
+    retificadora:/Apuração Retificadora/i.test(text),rpa,rbt12,rbt12p,hist,folha,fator,ativ,total:tot?tot.trim().split(/\s+/).map(money):null,das:dasl,venc,
+    semPagamento:/Não foi reconhecido pagamento/i.test(text)};
+}
+const REP3=[[4,3.5,12.82,2.78,43.4,0,0,33.5],[4,3.5,14.05,3.05,43.4,0,0,32],[4,3.5,13.64,2.96,43.4,0,0,32.5],[4,3.5,13.64,2.96,43.4,0,0,32.5]];
+const AL3=[[18000000,.06,0],[36000000,.112,936000],[72000000,.135,1764000],[180000000,.16,3564000]];
+function recalc(a,rbt){
+  const d=a.desc;
+  if(rbt==null)return null;
+  if(/Anexo III/.test(d)&&!/Anexo V\b/.test(d)&&/sem retenção/i.test(d)&&/próprio Município/i.test(d)&&!/para o exterior(?!,)|isen|redução|valor fixo/i.test(d.replace(/exceto para o exterior/i,''))){
+    const f=AL3.findIndex(x=>rbt<=x[0]);if(f<0)return null;
+    const ae=rbt>0?(rbt*AL3[f][1]-AL3[f][2])/rbt:AL3[f][1];
+    if(ae*REP3[f][7]/100>.05)return null;
+    return{anexo:'III',faixa:f+1,ae,trib:REP3[f].map(p=>Math.round(a.receita*ae*p/100))};
+  }
+  if(/^Revenda de mercadorias, exceto para o exterior/i.test(d)&&/sem substituição/i.test(d)&&!/com substituição|isen|redução/i.test(d)){
+    const x=das(rbt,a.receita,0);if(!x||x.faixa>5)return null;
+    return{anexo:'I',faixa:x.faixa,ae:x.ae,trib:REP[x.faixa-1].map((p,i)=>Math.round(a.receita*x.ae*p/100)).reduce((o,v,i)=>{o[[0,1,2,3,4,5][i]]=v;return o},[0,0,0,0,0,0,0,0])};
+  }
+  return null;
+}
+const ymd=br=>br?br.split(' ')[0].split('/').reverse().join('-')+(br.split(' ')[1]||''):'';
+function analisa(e){
+  const out=[],add=(cls,t)=>out.push([cls,t]),sumv=a=>a.reduce((x,y)=>x+y,0);
+  const rc=recs.get(e.apuracao);
+  if(!rc)add('t-warn','Recibo desta apuração não importado.');
+  else if(rc.receita!==e.rpa||rc.debito!==e.total?.[8])add('t-bad','Recibo diverge do extrato em receita ou débito.');
+  else add('t-ok','Recibo confere com o extrato: apuração, receita e débito.');
+  if(sumv(e.ativ.map(a=>a.receita))!==e.rpa)add('t-bad','A soma das atividades lidas difere da receita do período: leitura incompleta, conferir manualmente.');
+  if(e.total&&sumv(e.total.slice(0,8))!==e.total[8])add('t-bad','A soma dos tributos difere do total.');
+  const [m,y]=e.pa.split('/').map(Number);let h=0;for(let i=1;i<=12;i++){const d=new Date(y,m-1-i,1);h+=e.hist[`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`]||0;}
+  if(e.rbt12!=null)add(h===e.rbt12?'t-ok':'t-warn',h===e.rbt12?'RBT12 confere com a soma das receitas anteriores.':`Soma das receitas anteriores (${brl(h)}) difere da RBT12 (${brl(e.rbt12)}).`);
+  else add('t-bad','RBT12 não identificada.');
+  if(e.semPagamento){
+    const v=e.venc?new Date(ymd(e.venc)+'T23:59:59'):null;
+    add('t-bad',`O extrato não reconhece pagamento${e.venc?` (data limite do DAS: ${e.venc}${v<new Date()?', já ultrapassada':''})`:''}. Sem pagamento comprovado não há indébito a restituir; confira o comprovante e a regularidade.`);
+  }else add('t-warn','Arrecadação: conferir no extrato ou no comprovante a data e o valor pagos.');
+  const semR=e.ativ.filter(a=>/Não sujeitos ao fator/i.test(a.desc)&&/Anexo III/.test(a.desc));
+  const rbt=e.rbt12p??e.rbt12;
+  if(semR.length&&/^Nenhuma/i.test(e.folha)){
+    let sim='';
+    if(rbt!=null&&rbt<=18000000){const r=sumv(semR.map(a=>a.receita)),v=sumv([25,15,14.1,3.05,28.85,14].map(p=>Math.round(r*.155*p/100))),pg=sumv(semR.map(a=>a.trib?.[8]||0));sim=` Hipótese pelo Anexo V (15,5%): ${brl(v)}, diferença de ${brl(v-pg)} a mais que o declarado (risco de débito, e não crédito).`;}
+    add('t-bad','Enquadramento a conferir: receita informada no Anexo III sem fator r e sem folha. Se o serviço for um dos listados no art. 18, § 5º-M, da LC nº 123/2006 (entre eles medicina e enfermagem), com fator r inferior a 28% a tributação é pelo Anexo V.'+sim);
+  }
+  if(!e.ativ.some(a=>/^Revenda/i.test(a.desc)))add('t-warn','Sem revenda de mercadorias: o Módulo 3 (monofásico) não se aplica a esta apuração.');
+  return out;
+}
+function renderPdf(){
+  const list=[...extr.values()].sort((a,b)=>ymd('01/'+a.pa).localeCompare(ymd('01/'+b.pa)));
+  const orphan=[...recs.values()].filter(r=>!list.some(e=>e.apuracao===r.apuracao));
+  $('#vpdf').innerHTML=list.map(e=>{
+    const rbt=e.rbt12p??e.rbt12;
+    return`<hr><b>${esc(e.empresa||'')}</b> · CNPJ básico ${esc(e.cnpj)} · PA ${e.pa} · ${e.retificadora?'Retificadora':'Original'}<br><span class="note">RPA ${brl(e.rpa)} · RBT12 ${e.rbt12==null?'-':brl(e.rbt12)} · Folha: ${esc(e.folha||'-')} · Fator r: ${esc(e.fator||'-')}</span>`+
+    e.ativ.map(a=>{const x=recalc(a,rbt);
+      return`<p>${esc(a.desc)}<br><span class="note">Receita ${brl(a.receita)}${x?` · Anexo ${x.anexo}, ${x.faixa}ª faixa, alíquota efetiva ${(x.ae*100).toFixed(4).replace('.',',')}%`:' · Atividade não recalculada por esta versão'}</span></p>`+
+      (a.trib?table([['Linha'],...TRIB.map(t=>[t,'n']),['Total','n']],`<tr><td>Extrato</td>${a.trib.map(v=>`<td class="n">${num(v)}</td>`).join('')}</tr>`+(x?`<tr><td>Recalculado</td>${x.trib.map(v=>`<td class="n">${num(v)}</td>`).join('')}<td class="n">${num(x.trib.reduce((p,q)=>p+q,0))}</td></tr><tr><td>Diferença</td>${x.trib.map((v,i)=>`<td class="n">${num(a.trib[i]-v)}</td>`).join('')}<td class="n">${num(a.trib[8]-x.trib.reduce((p,q)=>p+q,0))}</td></tr>`:'')):'')}).join('')+
+    analisa(e).map(([c,t])=>`<div class="tag ${c}" style="display:block;margin:5px 0;padding:6px 10px;border-radius:6px">${esc(t)}</div>`).join('');
+  }).join('')+orphan.map(r=>`<p class="note">Recibo do PA ${r.pa} lido sem o extrato correspondente.</p>`).join('');
+}
+function aplica(){
+  if(!result||isFict)return 0;let n=0;
+  for(const e of extr.values()){
+    const comp=e.pa.slice(3)+'-'+e.pa.slice(0,2);
+    if(!e.cnpj.startsWith(client)||!result.list.some(c=>c.comp===comp)||!e.ativ.length||!e.ativ.every(a=>/^Revenda de mercadorias, exceto para o exterior/i.test(a.desc)&&a.trib))continue;
+    decl[comp]={rbt:e.rbt12p??e.rbt12,total:e.rpa,mono:e.ativ.filter(a=>a.trib[2]===0&&a.trib[3]===0).reduce((t,a)=>t+a.receita,0),pago:e.semPagamento?0:null};n++;
+  }
+  return n;
+}
+let pdfLib=null;
+const script=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no(new Error('não foi possível carregar o leitor de PDF'))};document.head.appendChild(s);});
+async function pdfText(file){
+  if(!window.pdfjsLib){const base='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';await script(base+'pdf.min.js');await script(base+'pdf.worker.min.js');window.pdfjsLib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';}
+  const d=await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise,out=[];
+  for(let p=1;p<=d.numPages;p++){
+    const t=await(await d.getPage(p)).getTextContent(),rows=[];
+    for(const i of t.items){if(!i.str.trim())continue;const x=i.transform[4],y=i.transform[5];let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r)rows.push(r={y,c:[]});r.c.push([x,i.str]);}
+    rows.sort((a,b)=>b.y-a.y);for(const r of rows)out.push(r.c.sort((a,b)=>a[0]-b[0]).map(c=>c[1]).join(' '));
+  }
+  return out.join('\n');
+}
+$('#pdfin').onchange=async ev=>{
+  const files=[...ev.target.files];ev.target.value='';if(!files.length)return;
+  if(isDemo){clearAll();$('#app').classList.add('hide');refresh();}
+  $('#msgpdf').textContent='Lendo…';const msgs=[];
+  for(const f of files){
+    try{
+      const r=parsePgdas(await pdfText(f));
+      if(r.tipo==='recibo')recs.set(r.apuracao,r);
+      else{const k=r.cnpj+r.pa,old=extr.get(k);if(!old||ymd(r.apurado)>=ymd(old.apurado))extr.set(k,r);if(old)msgs.push(`PA ${r.pa}: mantida a apuração mais recente.`);}
+      msgs.push(`${f.name}: ${r.tipo} lido.`);
+    }catch(err){msgs.push(`${f.name}: ${err.message}.`);}
+  }
+  const n=aplica();if(n)msgs.push(`${n} competência(s) preenchida(s) na tabela do Anexo I; confira a parcela monofásica e o pagamento.`);
+  $('#msgpdf').textContent=msgs.join(' ');renderPdf();refresh();
+};
+$('#pdfclear').onclick=()=>{issIn={};extr.clear();recs.clear();$('#msgpdf').textContent='';renderPdf();};
+
+
+/* ========== Módulo 4 ========== */
+let overSt={},issIn={};
+const isStSale=it=>['5405','6404'].includes(it.cfop)||it.csosn==='500'||it.cstIcms==='60';
+const isStBuy=it=>['201','202','203','500'].includes(it.csosn)||['10','30','60','70'].includes(it.cstIcms)||['5401','5403','5405','6401','6403','6404'].includes(it.cfop);
+function stMap(){
+  const m=new Map(),g=n=>{let o=m.get(n);if(!o)m.set(n,o={sale:0,saleSt:0,buy:0,d:''});return o;};
+  for(const {nat,it} of result.rows){
+    if(nat==='venda'&&!PROPRIA.has(it.cfop)){const o=g(it.ncm);o.sale+=it.valor;o.d=it.desc;if(isStSale(it))o.saleSt+=it.valor;}
+    else if(nat==='compra'&&isStBuy(it))g(it.ncm).buy+=it.valor;
+  }
+  return m;
+}
+const stClass=o=>o.saleSt&&o.buy?['comprovada','Venda e aquisição indicam ST']:o.saleSt?['revisar','Só a venda indica ST']:o.buy&&o.sale?['revisar','Só a aquisição indica ST']:['nao','Sem indicação'];
+function status(c,k,cred){
+  if(!cred)return['zero','Sem diferença','t-ok'];
+  if(prescription(c.comp).days<0)return['presc','Prazo esgotado','t-bad'];
+  if(k.dd<-5)return['conf','Conferir: DAS pago a menor','t-bad'];
+  if(Math.abs(k.dr)>1)return['conf','Conferir: receita divergente','t-warn'];
+  if(!pays[c.comp])return['conf','Conferir: data do pagamento','t-warn'];
+  if(c.revisar)return['conf','Conferir: CFOP pendente','t-warn'];
+  return['ok','Apto à conferência final','t-ok'];
+}
+function apura4(){
+  const m=stMap(),inc=$('#increv4').checked,by=new Map();
+  /* 'cod': só itens com código de ST; 'all': todo o NCM */
+  const eff=n=>{if(overSt[n])return overSt[n]==='st'?'all':'nao';const o=m.get(n);if(!o)return'nao';const c=stClass(o)[0];return c==='comprovada'?'cod':c==='revisar'&&inc?(o.saleSt?'cod':'all'):'nao';};
+  for(const {comp,nat,it} of result.rows){
+    const o=by.get(comp)||{st:0,exp:0};by.set(comp,o);
+    if(nat==='exportacao')o.exp+=it.valor;
+    else if((nat==='venda'&&!PROPRIA.has(it.cfop))||nat==='devolucao_venda'){
+      const e=eff(it.ncm),cod=nat==='venda'?isStSale(it):it.csosn==='500'||it.cstIcms==='60'||['1411','2411','5411','6411'].includes(it.cfop);
+      if(e==='all'||(e==='cod'&&cod))o.st+=nat==='venda'?it.valor:-it.valor;
+    }
+  }
+  const m3=new Map(apura().map(r=>[r.comp,r]));
+  return result.list.map(c=>{
+    const o=by.get(c.comp)||{st:0,exp:0},d=decl[c.comp],k=conc(c);
+    const r={comp:c.comp,stId:o.st,expId:o.exp,stBase:0,expBase:0,icms:0,expPis:0,expCof:0,expIcms:0,st:['sem','Sem declaração','t-warn'],ex:null};
+    if(!k.x)return r.st=['sem',k.status,'t-warn'],r;
+    const st=d.st||0,exp=d.exp||0,mb=m3.get(c.comp).base;
+    r.expBase=Math.max(0,Math.min(o.exp-exp,d.total-d.mono-exp-mb,d.total-st-exp));
+    r.stBase=Math.max(0,Math.min(o.st-st,d.total-st-exp-r.expBase));
+    const e=das(d.rbt,d.total,d.mono,st,exp+r.expBase),f=das(d.rbt,d.total,d.mono,st+r.stBase,exp+r.expBase);
+    r.expPis=k.x.pis-e.pis;r.expCof=k.x.cofins-e.cofins;r.expIcms=k.x.icms-e.icms;r.icms=e.icms-f.icms;
+    r.st=status(c,k,r.icms);
+    r.ex=status(c,k,r.expPis+r.expCof+r.expIcms);if(r.ex[0]==='ok')r.ex=['conf','Indicativo: separar RBT12 externa','t-warn'];
+    return r;
+  });
+}
+function issRows(){
+  const out=[];
+  for(const e of extr.values())e.ativ.forEach((a,i)=>{
+    const x=recalc(a,e.rbt12p??e.rbt12);if(!x||x.anexo!=='III')return;
+    const key=`${e.cnpj}|${e.pa}|${i}`,v=issIn[key]||{base:0,data:''},base=Math.max(0,Math.min(v.base||0,a.receita));
+    const iss=Math.min(Math.round(base*x.ae*REP3[x.faixa-1][7]/100),a.trib?.[7]??0),comp=e.pa.slice(3)+'-'+e.pa.slice(0,2);
+    let lim=null;if(v.data){lim=new Date(v.data+'T00:00:00');lim.setFullYear(lim.getFullYear()+5);}
+    const st=!iss?['zero','Sem diferença','t-ok']:e.semPagamento?['conf','Conferir: pagamento não reconhecido no extrato','t-bad']:!v.data?['conf','Conferir: data do pagamento','t-warn']:lim<new Date()?['presc','Prazo esgotado','t-bad']:['conf','Conferir prova da retenção','t-warn'];
+    out.push({key,e,comp,receita:a.receita,base:v.base||0,data:v.data,iss,st});
+  });
+  return out;
+}
+const tag=x=>`<span class="tag ${x[2]}">${x[1]}</span>`;
+function render4(){
+  if(!result){$('#v4').innerHTML='Importe os documentos no Módulo 1.';$('#v4n').innerHTML='';}
+  else{
+    const inp=(c,k)=>decl[c]?`<input class="money" data-d="${c}" data-k="${k}" aria-label="${k} ${fcomp(c)}" value="${decl[c][k]!=null?num(decl[c][k]):''}">`:'-';
+    $('#v4').innerHTML=table([['Competência'],['ST já segregada'],['ST identificada','n'],['Base ST','n'],['ICMS','n'],['Situação ICMS'],['Exportação já segregada'],['Exportação XML','n'],['PIS exp.','n'],['Cofins exp.','n'],['ICMS exp.','n'],['Situação exportação']],
+      apura4().map(r=>`<tr><td>${fcomp(r.comp)}</td><td>${inp(r.comp,'st')}</td><td class="n">${brl(r.stId)}</td><td class="n">${brl(r.stBase)}</td><td class="n"><b>${brl(r.icms)}</b></td><td>${tag(r.st)}</td><td>${inp(r.comp,'exp')}</td><td class="n">${brl(r.expId)}</td><td class="n">${brl(r.expPis)}</td><td class="n">${brl(r.expCof)}</td><td class="n">${brl(r.expIcms)}</td><td>${r.ex?tag(r.ex):'-'}</td></tr>`).join(''));
+    const L={comprovada:'t-ok',revisar:'t-warn',nao:''};
+    $('#v4n').innerHTML=table([['NCM'],['Exemplo'],['Vendas','n'],['Vendas com código de ST','n'],['Aquisições com ST','n'],['Prova'],['Decisão']],
+      [...stMap()].filter(([,o])=>o.sale).map(([n,o])=>{const [c,w]=stClass(o);return`<tr><td>${esc(n)}</td><td class="w">${esc(o.d)}</td><td class="n">${brl(o.sale)}</td><td class="n">${brl(o.saleSt)}</td><td class="n">${brl(o.buy)}</td><td><span class="tag ${L[c]}">${w}</span></td><td><select data-st="${esc(n)}" aria-label="Decisão ST ${esc(n)}"><option value="">Seguir regra</option><option value="st" ${overSt[n]==='st'?'selected':''}>Segregar todas</option><option value="nao" ${overSt[n]==='nao'?'selected':''}>Não segregar</option></select></td></tr>`}).join(''));
+  }
+  const iss=issRows();
+  $('#v4i').innerHTML=iss.length?table([['Empresa'],['PA'],['Receita','n'],['Receita com ISS retido comprovado'],['Data do pagamento'],['ISS','n'],['Situação']],
+    iss.map(r=>`<tr><td>${esc(r.e.empresa||r.e.cnpj)}</td><td>${r.e.pa}</td><td class="n">${brl(r.receita)}</td><td><input class="money" data-iss="${esc(r.key)}" data-k="base" aria-label="Receita retida" value="${r.base?num(r.base):''}"></td><td><input type="date" data-iss="${esc(r.key)}" data-k="data" aria-label="Pagamento" value="${esc(r.data)}"></td><td class="n">${brl(r.iss)}</td><td>${tag(r.st)}</td></tr>`).join('')):'<p class="note">Importe no Módulo 2 um extrato com atividade do Anexo III sem retenção.</p>';
+}
+
+/* ========== Módulo 5 ========== */
+const SELIC={};
+const SEL={2021:'15 13 20 21 27 31 36 43 44 49 59 77',2022:'73 76 93 83 103 102 103 117 107 102 102 112',2023:'112 92 117 92 112 107 107 114 97 100 92 89',2024:'97 80 83 89 83 79 91 87 84 93 79 93',2025:'101 99 96 106 114 110 128 116 122 128 105 122',2026:'116 100 121 109 107 112 122 109 108 107'};
+for(const [y,v] of Object.entries(SEL))v.split(' ').forEach((r,i)=>SELIC[`${y}-${String(i+1).padStart(2,'0')}`]=+r);
+const nextM=k=>{let [y,m]=k.split('-').map(Number);if(++m>12){m=1;y++;}return`${y}-${String(m).padStart(2,'0')}`;};
+/* retorna centésimos de ponto percentual; null se faltar taxa */
+function selicAcum(pg,ref){
+  if(ref<pg)return null;if(ref===pg)return 0;
+  let t=0;for(let k=nextM(pg),g=0;k<ref;k=nextM(k),g++){if(SELIC[k]==null||g>600)return null;t+=SELIC[k];}
+  return t+100;
+}
+function creditos(){
+  const out=[],add=(modulo,comp,tributo,ente,principal,st,data,estim)=>{if(principal>0)out.push({modulo,comp,tributo,ente,principal,bucket:st[0],status:st[1],cls:st[2],pagamento:data,estimado:estim});};
+  if(result){
+    const pg=c=>{if(pays[c])return[pays[c],false];const d=payEstimate(c);return[`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,true];};
+    for(const r of apura()){const s=[r.bucket,r.status,r.cls],[d,e]=pg(r.comp);add('Monofásico',r.comp,'PIS','União',r.pis,s,d,e);add('Monofásico',r.comp,'Cofins','União',r.cofins,s,d,e);}
+    for(const r of apura4()){if(!r.ex)continue;const [d,e]=pg(r.comp);add('ICMS-ST',r.comp,'ICMS','Estado',r.icms,r.st,d,e);add('Exportação',r.comp,'PIS','União',r.expPis,r.ex,d,e);add('Exportação',r.comp,'Cofins','União',r.expCof,r.ex,d,e);add('Exportação',r.comp,'ICMS','Estado',r.expIcms,r.ex,d,e);}
+  }
+  for(const r of issRows())add('ISS retido',r.comp,'ISS','Município',r.iss,r.st,r.data,!r.data);
+  return out.sort((a,b)=>a.comp.localeCompare(b.comp));
+}
+function atualizado(){
+  const ref=$('#ref').value;
+  return creditos().map(c=>{const p=c.bucket!=='presc'&&c.pagamento?selicAcum(c.pagamento.slice(0,7),ref):null,j=p==null?null:Math.round(c.principal*p/10000);return{...c,pct:p,juros:j,total:j==null?null:c.principal+j};});
+}
+const pct=p=>p==null?'-':(p/100).toFixed(2).replace('.',',')+'%';
+function totais(a){const t=b=>a.filter(r=>r.bucket===b);const s=(x,k)=>x.reduce((v,r)=>v+(r[k]||0),0);return{ok:s(t('ok'),'total'),okP:s(t('ok'),'principal'),okJ:s(t('ok'),'juros'),conf:s(t('conf'),'total'),presc:s(t('presc'),'principal'),sem:a.filter(r=>r.bucket!=='presc'&&r.total==null).length};}
+const kp=l=>l.map(([a,b])=>`<div class="kpi"><small>${a}</small><b>${b}</b></div>`).join('');
+const memoria=(a)=>table([['Competência'],['Origem'],['Tributo'],['Ente'],['Pagamento'],['Principal','n'],['Selic','n'],['Juros','n'],['Atualizado','n'],['Situação']],
+  a.map(r=>`<tr><td>${fcomp(r.comp)}</td><td>${r.modulo}</td><td>${r.tributo}</td><td>${r.ente}</td><td>${r.pagamento?r.pagamento.split('-').reverse().join('/')+(r.estimado?' (est.)':''):'-'}</td><td class="n">${brl(r.principal)}</td><td class="n">${pct(r.pct)}</td><td class="n">${r.juros==null?'-':brl(r.juros)}</td><td class="n"><b>${r.total==null?'-':brl(r.total)}</b></td><td>${tag([r.bucket,r.status,r.cls])}</td></tr>`).join(''));
+function render5(){
+  const a=atualizado(),t=totais(a);
+  $('#k5').innerHTML=kp([['Principal apto',brl(t.okP)],['Juros Selic (aptos)',brl(t.okJ)],['Total apto à conferência final',brl(t.ok)],['Em conferência, atualizado (não somado)',brl(t.conf)],['Principal prescrito',brl(t.presc)]]);
+  $('#v5').innerHTML=memoria(a);
+  $('#msg5').textContent=t.sem?`${t.sem} linha(s) sem atualização: falta taxa ou data para o mês escolhido.`:'';
+}
+
+/* ========== Módulo 6 ========== */
+function grupos(a){const m=new Map();for(const r of a){if(r.bucket!=='ok'&&r.bucket!=='conf')continue;const k=r.ente+'|'+r.tributo,o=m.get(k)||{ente:r.ente,tributo:r.tributo,ok:0,conf:0};o[r.bucket]+=r.total??r.principal;m.set(k,o);}return[...m.values()];}
+const ROTEIRO=[
+ ['1. Conferência documental','Validar XML, extratos, comprovantes de DAS, classificação por NCM, prova da substituição tributária e das retenções. Linhas "em conferência" não devem ser pedidas antes de saneadas.'],
+ ['2. Prazo','Priorizar as competências mais antigas. O direito se extingue em cinco anos do pagamento (CTN, art. 168, I; LC nº 118/2005, art. 3º).'],
+ ['3. Retificação','Retificar o PGDAS-D de cada competência antes do pedido, observados os impedimentos do art. 39 da Resolução CGSN nº 140/2018 [VERIFICAR FONTE OFICIAL]. A retificadora pode ser retida em malha.'],
+ ['4. Tributos federais','Formular o pedido eletrônico de restituição ou a compensação pelo Portal do Simples Nacional. A compensação se limita ao mesmo tributo e ente (LC nº 123/2006, art. 21, § 11).'],
+ ['5. ICMS e ISS','Requerer perante o Estado ou o Município competente, confirmando o procedimento local [VERIFICAR FONTE OFICIAL]. Avaliar a eventual oposição do art. 166 do CTN.'],
+ ['6. Guarda e risco','Arquivar a memória e as provas. Compensação indevida gera acréscimos e, com falsidade comprovada, multa isolada em dobro (LC nº 123/2006, art. 21, §§ 7º e 8º).']];
+function relBody(){
+  const a=atualizado(),t=totais(a),g=grupos(a),ref=$('#ref').value.split('-').reverse().join('/');
+  const urg=[...new Set(a.filter(r=>(r.bucket==='ok'||r.bucket==='conf')&&r.pagamento).filter(r=>{const l=new Date(r.pagamento+'T00:00:00');l.setFullYear(l.getFullYear()+5);return(l-new Date())/864e5<=60}).map(r=>fcomp(r.comp)))];
+  const pend=[...(result?.occ||[]).map(o=>[o.tipo,o.doc,o.msg]),...[...extr.values()].flatMap(e=>analisa(e).filter(x=>x[0]!=='t-ok').map(x=>['PGDAS-D',e.pa,x[1]]))];
+  return(isFict?'<div class="fict">DADOS FICTÍCIOS: sem valor probatório.</div>':'')+
+  `<h3>Fato</h3><p>Empresa: ${esc(result?.nome||[...extr.values()][0]?.empresa||'não identificada')} · CNPJ raiz: ${esc(client||[...extr.values()][0]?.cnpj||'-')} · Competências analisadas: ${result?.list.length||0} · Atualização para ${ref}.</p>
+  <p>Total apto à conferência final: <b>${brl(t.ok)}</b> (principal ${brl(t.okP)}; juros ${brl(t.okJ)}). Em conferência, não somado: ${brl(t.conf)}. Principal prescrito: ${brl(t.presc)}.${urg.length?` <b>Prazo de até 60 dias: ${urg.join(', ')}.</b>`:''}</p>`+
+  table([['Ente'],['Tributo'],['Apto','n'],['Em conferência (sem juros se faltar data)','n']],g.map(x=>`<tr><td>${x.ente}</td><td>${x.tributo}</td><td class="n">${brl(x.ok)}</td><td class="n">${brl(x.conf)}</td></tr>`).join(''))+
+  `<h3>Direito</h3><p>Segregação de receitas: LC nº 123/2006, art. 18, § 4º-A e § 12. Restituição e compensação: art. 21, §§ 5º a 14, com juros do § 6º. Repetição do indébito: CTN, art. 165, I. Monofásico: Solução de Consulta Cosit nº 225/2017.</p>
+  <h3>Roteiro</h3>${ROTEIRO.map(([h,p])=>`<p><b>${h}.</b> ${p}</p>`).join('')}
+  <h3>Memória de cálculo</h3>${memoria(a)}
+  <h3>Pendências</h3>${table([['Tipo'],['Referência'],['Pendência']],pend.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td class="w">${esc(x[2])}</td></tr>`).join(''))}
+  <h3>Conclusão e ressalvas</h3><p>${t.ok?'Há valores aptos à conferência final, condicionados à validação documental e jurídica.':'Não há, nesta apuração, valor apto à conferência final.'} A tabela de NCM é parcial e sem controle de vigência; a exportação é indicativa; a atualização considera o mês informado. O documento é minuta de trabalho e não substitui parecer.</p>`;
+}
+function render6(){$('#v6').innerHTML=relBody();}
+$('#rhtml').onclick=()=>{
+  const body=relBody().replace(/ class="scroll"/g,'');
+  save(isFict?'relatorio-FICTICIO.html':'relatorio-creditos.html',`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de apuração de créditos do Simples Nacional</title><style>body{font:12px/1.5 Arial,sans-serif;color:#111;max-width:1000px;margin:24px auto;padding:0 12px}table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #bbb;padding:3px 5px;text-align:left;font-size:11px}.n{text-align:right}.fict{background:#fff4d6;padding:8px;font-weight:bold}h1{font-size:18px}@media print{@page{size:A4 landscape;margin:12mm}}</style></head><body><h1>Relatório de apuração de créditos do Simples Nacional</h1><p>Gerado em ${new Date().toLocaleDateString('pt-BR')}.</p>${body}</body></html>`,'#msg6');
+};
+$('#rcsv').onclick=()=>save(isFict?'memoria-FICTICIO.csv':'memoria-creditos.csv',csv([...(isFict?[['DADOS FICTICIOS - SEM VALOR PROBATORIO']]:[]),['Competencia','Origem','Tributo','Ente','Pagamento','Estimado','Principal','Selic','Juros','Atualizado','Situacao'],...atualizado().map(r=>[fcomp(r.comp),r.modulo,r.tributo,r.ente,r.pagamento,r.estimado?'Sim':'Nao',num(r.principal),pct(r.pct),r.juros==null?'':num(r.juros),r.total==null?'':num(r.total),r.status])]),'#msg6');
+
+{const n=new Date();$('#ref').value=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}`;}
+$('#ref').onchange=refresh;
+$('#selapply').onclick=()=>{let ok=0,bad=0;for(const l of $('#selx').value.split('\n').filter(x=>x.trim())){const m=l.trim().match(/^(\d{2})\/(\d{4});\s*(\d{1,2}(?:,\d{1,2})?)$/);if(m&&+m[1]>=1&&+m[1]<=12){SELIC[`${m[2]}-${m[1]}`]=Math.round(parseFloat(m[3].replace(',','.'))*100);ok++;}else bad++;}render5();$('#msg5').textContent+=` ${ok} taxa(s) aplicada(s)${bad?`, ${bad} linha(s) inválida(s)`:''}.`;};
+$('#increv4').onchange=refresh;
+$('#s4').addEventListener('change',e=>{
+  const {d,k,st,iss}=e.target.dataset;
+  if(d&&decl[d])decl[d][k]=money(e.target.value);
+  else if(st!==undefined){if(e.target.value)overSt[st]=e.target.value;else delete overSt[st];}
+  else if(iss){(issIn[iss]||={base:0,data:''})[k]=k==='base'?money(e.target.value)||0:e.target.value;}
+  else return;
+  setTimeout(()=>{const t=document.activeElement?.dataset||{};const sel=t.d?`[data-d="${t.d}"][data-k="${t.k}"]`:t.iss?`[data-iss="${t.iss}"][data-k="${t.k}"]`:t.st!==undefined?`[data-st="${t.st}"]`:null;render4();if(sel)$('#s4 '+sel)?.focus();});
+});
+
+/* ---------- eventos ---------- */
+$('#files').onchange=e=>{load([...e.target.files]);e.target.value='';};
+const drop=$('#drop');
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');load([...e.dataTransfer.files])};
+window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
+$('#reset').onclick=()=>{if(busy)return;clearAll();$('#app').classList.add('hide');$('#status').textContent='';$('#msg2').textContent='';$('#msg3').textContent='';$('#increv').checked=false;$('#increv4').checked=false;overSt={};issIn={};$('#msg6').textContent='';extr.clear();recs.clear();$('#msgpdf').textContent='';renderPdf();refresh();};
+$('#demo').onclick=()=>{if(busy)return;clearAll();demoXml().forEach((x,i)=>{stats.files++;parseXml(x,'exemplo'+i+'.xml')});client=detect();$('#cnpj').value=client;$('#status').textContent='Exemplo com dados fictícios carregado.';consolidate();isDemo=true;fillFict();};
+$('#apply').onclick=()=>{const c=norm($('#cnpj').value);if(c.length!==8&&c.length!==14){$('#empresa').textContent='Informe 8 ou 14 caracteres.';return;}client=c.slice(0,8);$('#cnpj').value=client;pays={};decl={};over={};overSt={};issIn={};isFict=false;consolidate();refresh();};
+$('#tabs').onclick=e=>{const t=e.target.closest('button')?.dataset.t;if(t){tab=t;render();}};
+$('#view').addEventListener('change',e=>{const c=e.target.dataset.p;if(c){if(e.target.value)pays[c]=e.target.value;else delete pays[c];render();}});
+/* ---------- integrações (somente quando servido pelo servidor local) ---------- */
+if(document.querySelector('meta[name="rs-servidor"]')){
+  $('#integra').classList.remove('hide');
+  let token='',situadas=new Set();
+  const msg=t=>{$('#integra-msg').textContent=t;};
+  const api=async(rota,corpo)=>{
+    const r=await fetch('api/'+rota,{method:corpo?'POST':'GET',headers:{'X-Token':token,...(corpo?{'Content-Type':'application/json'}:{})},body:corpo?JSON.stringify(corpo):undefined});
+    const j=await r.json().catch(()=>({erro:'Resposta inválida do servidor'}));if(!r.ok)throw new Error(j.erro||r.status);return j;
+  };
+  $('#tkok').onclick=async()=>{token=$('#tk').value.trim();try{const s=await api('status');$('#integra-status').textContent=`Conectado · ambiente de ${s.ambiente} · certificado ${s.certificado?'carregado':'não configurado'}${s.cnpj?' · CNPJ '+s.cnpj:''}`;$('#integra-acoes').classList.remove('hide');$('#tk').value='';msg('');}catch(e){msg(e.message);}};
+  const acoes={
+    async selic(){const r=await api('selic');let novas=0,mud=0;for(const [k,v] of Object.entries(r.taxas)){if(SELIC[k]==null)novas++;else if(SELIC[k]!==v)mud++;SELIC[k]=v;}refresh();return `Selic atualizada pela série 4390: ${novas} mês(es) novo(s), ${mud} taxa(s) alterada(s).`;},
+    async ncm(){const cods=[...new Set([...docs.values()].flatMap(d=>d.items.map(i=>i.ncm)).filter(Boolean))];if(!cods.length)return 'Carregue documentos antes.';
+      const r=await api('ncm',{codigos:cods}),datas={};for(const d of docs.values())for(const i of d.items){const x=datas[i.ncm]||=[d.data,d.data];if(d.data<x[0])x[0]=d.data;if(d.data>x[1])x[1]=d.data;}
+      const ruins=r.itens.map(i=>{const x=datas[i.codigo];if(!i.encontrado)return[i.codigo,'Não consta na tabela vigente'];if(x&&i.inicio&&x[0]<i.inicio)return[i.codigo,'Há documento anterior ao início da vigência ('+i.inicio.split('-').reverse().join('/')+')'];if(x&&i.fim&&x[1]>i.fim)return[i.codigo,'Há documento posterior ao fim da vigência'];return null;}).filter(Boolean);
+      $('#integra-res').innerHTML=ruins.length?table([['NCM'],['Alerta']],ruins.map(x=>`<tr><td>${esc(x[0])}</td><td class="w">${esc(x[1])}</td></tr>`).join('')):'';
+      return `${cods.length} NCM conferidas (${r.origem}); ${ruins.length} alerta(s). A tabela não define a tributação.`;},
+    async nfe(){const r=await api('nfe/capturar',{});if(r.documentos.length)await load(r.documentos.map(d=>new File([d.xml],`nfe-${d.nsu}.xml`)));return `${r.situacao} · ${r.documentos.length} documento(s) completo(s) e ${r.resumos} resumo(s). Último NSU ${r.ultNSU}.`;},
+    async sit(){const alvo=[...docs.values()].filter(d=>d.key.startsWith('41')&&!situadas.has(d.key)).map(d=>d.key);if(!alvo.length)return 'Não há chaves do Paraná pendentes de consulta.';
+      const r=await api('nfe/situacao',{chaves:alvo.slice(0,20)});let canc=0,outras=[];for(const i of r.itens){situadas.add(i.chave);if(i.cancelada){cancels.set(i.chave,true);canc++;}else if(!i.autorizada)outras.push([i.chave,i.erro||`${i.cStat} ${i.motivo}`]);}
+      consolidate();refresh();$('#integra-res').innerHTML=outras.length?table([['Chave'],['Retorno']],outras.map(x=>`<tr><td>${esc(x[0])}</td><td class="w">${esc(x[1])}</td></tr>`).join('')):'';
+      return `${r.itens.length} consultada(s), ${canc} cancelada(s), ${outras.length} a conferir; restam ${Math.max(0,alvo.length-20)}.`;},
+    async nfse(){const r=await api('nfse/capturar',{});$('#integra-res').innerHTML=r.documentos.length?table([['NSU','n'],['Tipo'],['Chave']],r.documentos.map(d=>`<tr><td class="n">${d.nsu}</td><td>${esc(d.tipo+' '+d.evento)}</td><td>${esc(d.chave)}</td></tr>`).join('')):'';return `${r.documentos.length} NFS-e ou evento(s) gravados na pasta data do servidor. Ainda não entram nos cálculos. Último NSU ${r.ultNSU}.`;},
+    async cnae(){const r=await api('cnae?codigo='+encodeURIComponent($('#cnae').value));return `${r.codigo}: ${r.descricao}`;}
+  };
+  $('#integra').addEventListener('click',async e=>{const a=e.target.dataset.i;if(!a)return;const bs=[...document.querySelectorAll('[data-i]')];bs.forEach(b=>b.disabled=true);$('#integra-res').innerHTML='';msg('Consultando...');try{msg(await acoes[a]());}catch(err){msg(err.message);}bs.forEach(b=>b.disabled=false);});
+  $('#reset').addEventListener('click',()=>{situadas=new Set();$('#integra-res').innerHTML='';msg('');});
+}
+</script>
+</body>
+</html>
