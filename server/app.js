@@ -5,25 +5,39 @@ import { selic, validarNcm, cnae } from './lib/publicas.js';
 import { distribuirNfe, situacaoPr } from './lib/nfe.js';
 import { distribuirNfse } from './lib/nfse.js';
 import { Erro } from './lib/util.js';
+import { criarAutenticacao } from './lib/auth.js';
+import { paginaLogin } from './lib/paginas.js';
 
 const PAGINA = new URL('../public/index.html', import.meta.url);
 const LOCAIS = new Set(['127.0.0.1', 'localhost', '::1']);
 const CABECALHOS = {
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob: https://cdnjs.cloudflare.com; connect-src 'self' https://cdnjs.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob: https://cdnjs.cloudflare.com; connect-src 'self' https://cdnjs.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
 const igual = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest());
 
-function corpoJson(req) {
+function corpo(req, tipo) {
   return new Promise((ok, falha) => {
-    if (!String(req.headers['content-type']).startsWith('application/json')) return falha(new Erro('Envie JSON', 415));
+    if (!String(req.headers['content-type']).startsWith(tipo)) return falha(new Erro('Formato de envio não aceito', 415));
     const partes = []; let n = 0;
     req.on('data', (p) => { n += p.length; if (n > 200e3) { falha(new Erro('Pedido acima do limite', 413)); req.destroy(); } else partes.push(p); });
-    req.on('end', () => { try { ok(JSON.parse(Buffer.concat(partes).toString() || '{}')); } catch { falha(new Erro('JSON inválido', 400)); } });
+    req.on('end', () => ok(Buffer.concat(partes).toString()));
     req.on('error', falha);
   });
 }
+
+async function corpoJson(req) {
+  const texto = await corpo(req, 'application/json');
+  try { return JSON.parse(texto || '{}'); } catch { throw new Erro('JSON inválido', 400); }
+}
+
+// Pedido de escrita vindo de outro site é recusado.
+const mesmaOrigem = (req) => {
+  const o = req.headers.origin;
+  if (!o || o === 'null') return [undefined, 'same-origin', 'none'].includes(req.headers['sec-fetch-site']);
+  try { return new URL(o).host === req.headers.host; } catch { return false; }
+};
 
 export function criarServidor(cfg, { requisitar } = {}) {
   const ocupado = new Set();
@@ -32,6 +46,8 @@ export function criarServidor(cfg, { requisitar } = {}) {
     ocupado.add(nome);
     try { return await fn(); } finally { ocupado.delete(nome); }
   };
+  const comLogin = cfg.web || cfg.usuarios.size > 0;
+  const auth = criarAutenticacao(cfg.usuarios);
   const rotas = {
     'GET /api/status': () => ({ ambiente: cfg.ambiente === '1' ? 'produção' : 'homologação', certificado: !!cfg.certificado, cnpj: cfg.cnpj }),
     'GET /api/selic': () => selic(cfg, requisitar),
@@ -43,8 +59,8 @@ export function criarServidor(cfg, { requisitar } = {}) {
   };
 
   return http.createServer(async (req, res) => {
-    const responder = (status, dado, tipo = 'application/json; charset=utf-8') => {
-      res.writeHead(status, { ...CABECALHOS, 'Content-Type': tipo });
+    const responder = (status, dado, tipo = 'application/json; charset=utf-8', extra = {}) => {
+      res.writeHead(status, { ...CABECALHOS, ...(cfg.web ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}), ...extra, 'Content-Type': tipo });
       res.end(typeof dado === 'string' ? dado : JSON.stringify(dado));
     };
     try {
@@ -52,16 +68,43 @@ export function criarServidor(cfg, { requisitar } = {}) {
       const nome = String(req.headers.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
       if (LOCAIS.has(cfg.host) && !LOCAIS.has(nome)) return responder(421, { erro: 'Host não aceito' });
       const u = new URL(req.url, 'http://local');
+      const HTML = 'text/html; charset=utf-8';
+      const ir = (para, extra = {}) => responder(303, '', HTML, { Location: para, ...extra });
+      const biscoito = (valor, segundos) => `rs_sessao=${valor}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${segundos}${cfg.web ? '; Secure' : ''}`;
+      if (req.method === 'GET' && u.pathname === '/healthz') return responder(200, { ok: true });
+      if (req.method === 'POST' && !mesmaOrigem(req)) return responder(403, { erro: 'Origem não aceita' });
+      const sessao = comLogin ? auth.sessao(req) : null;
+
+      if (comLogin && req.method === 'POST' && u.pathname === '/entrar') {
+        if (!cfg.usuarios.size) return responder(503, paginaLogin('Acesso ainda não configurado.', false), HTML);
+        const f = new URLSearchParams(await corpo(req, 'application/x-www-form-urlencoded'));
+        // O último endereço da lista é o acrescentado pelo proxy da hospedagem.
+        const origem = cfg.web ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : req.socket.remoteAddress;
+        const r = await auth.entrar(f.get('usuario'), f.get('senha'), origem);
+        if (r.bloqueado) return responder(429, paginaLogin('Muitas tentativas. Aguarde 15 minutos.'), HTML);
+        console.log(JSON.stringify({ evento: r.ok ? 'login' : 'login-recusado', ...(r.ok ? { usuario: r.usuario } : {}), quando: new Date().toISOString() }));
+        if (!r.ok) return responder(401, paginaLogin('Usuário ou senha incorretos.'), HTML);
+        return ir('/', { 'Set-Cookie': biscoito(r.id, r.segundos) });
+      }
+      if (comLogin && req.method === 'POST' && u.pathname === '/sair') {
+        auth.sair(req);
+        return ir('/', { 'Set-Cookie': biscoito('', 0) });
+      }
       if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
-        const html = fs.readFileSync(PAGINA, 'utf8').replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="rs-servidor" content="1">');
-        return responder(200, html, 'text/html; charset=utf-8');
+        if (comLogin && !sessao) {
+          return cfg.usuarios.size ? responder(200, paginaLogin(), HTML)
+            : responder(503, paginaLogin('Acesso ainda não configurado. Defina APP_LOGIN e APP_SENHA no servidor.', false), HTML);
+        }
+        let html = fs.readFileSync(PAGINA, 'utf8').replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta name="rs-servidor" content="${comLogin ? 'sessao' : 'senha'}">`);
+        if (comLogin) html = html.replace('<header>', '<header>\n<form method="post" action="/sair" style="float:right;margin:0"><button class="sec">Sair</button></form>');
+        return responder(200, html, HTML);
       }
       if (!u.pathname.startsWith('/api/')) return responder(404, { erro: 'Não encontrado' });
-      if (!igual(String(req.headers['x-token'] || ''), cfg.token)) return responder(401, { erro: 'Senha de acesso ausente ou incorreta' });
+      if (comLogin ? !sessao : !igual(String(req.headers['x-token'] || ''), cfg.token)) return responder(401, { erro: comLogin ? 'Sessão encerrada: recarregue a página e entre novamente' : 'Senha de acesso ausente ou incorreta' });
       const rota = rotas[`${req.method} ${u.pathname}`];
       if (!rota) return responder(404, { erro: 'Não encontrado' });
-      const corpo = req.method === 'POST' ? await corpoJson(req) : {};
-      responder(200, await rota(corpo, u));
+      const dados = req.method === 'POST' ? await corpoJson(req) : {};
+      responder(200, await rota(dados, u));
     } catch (e) {
       if (!(e instanceof Erro)) console.error(e);
       responder(e instanceof Erro ? e.status : 500, { erro: e instanceof Erro ? e.message : 'Erro interno; veja o terminal' });

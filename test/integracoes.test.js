@@ -8,6 +8,7 @@ import https from 'node:https';
 import { request } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { configurar } from '../server/lib/config.js';
+import { criarAutenticacao, lerUsuarios, gerarHash } from '../server/lib/auth.js';
 import { selic, validarNcm, cnae, limparCacheNcm } from '../server/lib/publicas.js';
 import { distribuirNfe, situacaoPr } from '../server/lib/nfe.js';
 import { distribuirNfse } from '../server/lib/nfse.js';
@@ -114,4 +115,45 @@ test('CNPJ: lê datas de opção e exclusão do arquivo Simples', async () => {
   fs.writeFileSync(f, '"11222333";"S";"20180101";"00000000";"N";"00000000";"00000000"\n', 'latin1');
   const r = await consultar(f, ['11.222.333/0001-81']);
   assert.equal(r['11222333'].opcao, '01/01/2018'); assert.equal(r['11222333'].exclusao, '');
+});
+
+test('Login na internet: bloqueia sem sessão, entra, sai e limita tentativas', async () => {
+  const cfg = configurar({ HOST: '0.0.0.0', APP_LOGIN: 'Ana', APP_SENHA: 'senha-ficticia-123', DATA_DIR: tmp(), CERT_PFX_PATH: '/inexistente' });
+  assert.equal(cfg.certificado, null);
+  const s = criarServidor(cfg);
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+  const pedir = (caminho, { method = 'GET', headers = {}, corpo } = {}) => new Promise((ok) => {
+    const q = request({ port: s.address().port, path: caminho, headers, method }, (r) => { let t = ''; r.on('data', (p) => (t += p)); r.on('end', () => ok({ s: r.statusCode, t, h: r.headers })); });
+    q.end(corpo);
+  });
+  const form = (usuario, senha, extra = {}) => pedir('/entrar', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...extra }, corpo: new URLSearchParams({ usuario, senha }).toString() });
+  const fora = await pedir('/');
+  assert.match(fora.t, /action="\/entrar"/); assert.doesNotMatch(fora.t, /rs-servidor|demoXml/);
+  assert.equal((await pedir('/api/status', { headers: { 'x-token': cfg.token } })).s, 401);
+  assert.equal((await pedir('/healthz')).s, 200);
+  assert.equal((await form('ana', 'senha-ficticia-123', { origin: 'https://malicioso.example' })).s, 403);
+  const ok = await form('ana', 'senha-ficticia-123');
+  assert.equal(ok.s, 303);
+  const c = ok.h['set-cookie'][0];
+  for (const a of ['HttpOnly', 'Secure', 'SameSite=Strict']) assert.match(c, new RegExp(a));
+  const cookie = c.split(';')[0];
+  assert.match((await pedir('/', { headers: { cookie } })).t, /content="sessao"/);
+  assert.equal((await pedir('/api/status', { headers: { cookie } })).s, 200);
+  await pedir('/sair', { method: 'POST', headers: { cookie } });
+  assert.equal((await pedir('/api/status', { headers: { cookie } })).s, 401);
+  const r = await Promise.all(Array.from({ length: 12 }, () => form('ana', 'errada')));
+  assert.equal(r.filter((x) => x.s === 401).length, 5);
+  assert.equal((await form('ana', 'senha-ficticia-123')).s, 429);
+  s.close();
+});
+
+test('Login: sem usuário na internet fica bloqueado; hash funciona', async () => {
+  const s = criarServidor(configurar({ HOST: '0.0.0.0', APP_LOGIN: 'ana', APP_SENHA: 'curta' }));
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+  const r = await fetch(`http://127.0.0.1:${s.address().port}/`);
+  assert.equal(r.status, 503); assert.doesNotMatch(await r.text(), /<form/);
+  s.close();
+  const auth = criarAutenticacao(lerUsuarios({ APP_USERS: `bia:${await gerarHash('outra-senha-ficticia')}` }).usuarios);
+  assert.equal((await auth.entrar('bia', 'outra-senha-ficticia', 'x')).ok, true);
+  assert.equal((await auth.entrar('bia', 'errada', 'x')).ok, false);
 });

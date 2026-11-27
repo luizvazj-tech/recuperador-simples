@@ -16,6 +16,18 @@ npm test
 
 No terminal aparece a senha de acesso (ou use `APP_TOKEN`). Informe-a no quadro "Integrações com fontes do governo", no Módulo 1. O arquivo `public/index.html` também funciona sozinho no navegador, sem as integrações.
 
+## Publicação na internet, com login
+
+Serviço web em Node, comando de início `npm start`, verificação de saúde em `/healthz`. Defina no painel da hospedagem, nunca no repositório:
+
+| Variável | Conteúdo |
+|---|---|
+| `HOST` | `0.0.0.0` |
+| `APP_LOGIN` e `APP_SENHA` | Usuário único; senha com 12 ou mais caracteres |
+| `APP_USERS` | Alternativa para vários usuários, com senhas em hash (`npm run usuario -- nome`) |
+
+Sem usuário configurado, o acesso fica bloqueado. A sessão dura 8 horas e termina quando o servidor reinicia; cinco erros bloqueiam o usuário naquele endereço por 15 minutos. Na internet, o certificado é ignorado e as consultas que dependem dele ficam ocultas. Não há perfis de permissão nem segundo fator. O login protege o servidor, não o código, que está neste repositório.
+
 ## Integrações
 
 | Fonte | Função | Certificado | Rota local |

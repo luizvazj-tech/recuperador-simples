@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import tls from 'node:tls';
+import { lerUsuarios } from './auth.js';
 
 export const CNPJ_RE = /^[0-9A-Z]{12}\d{2}$/; // aceita o CNPJ alfanumérico
 export const CHAVE_RE = /^\d{6}[0-9A-Z]{12}\d{26}$/;
@@ -16,9 +17,13 @@ export function lerEnv(arquivo, alvo = process.env) {
 
 export function configurar(env = process.env) {
   const ambiente = env.AMBIENTE === '1' ? '1' : '2';
+  const host = env.HOST || (env.RENDER ? '0.0.0.0' : '127.0.0.1');
+  const web = !['127.0.0.1', 'localhost', '::1'].includes(host);
+  const { usuarios, avisos } = lerUsuarios(env);
   const cfg = {
+    web, usuarios, avisos,
     porta: Number(env.PORT || 3000),
-    host: env.HOST || '127.0.0.1',
+    host,
     token: env.APP_TOKEN || crypto.randomBytes(24).toString('base64url'),
     tokenGerado: !env.APP_TOKEN,
     cnpj: String(env.CNPJ || '').toUpperCase().replace(/[^0-9A-Z]/g, ''),
@@ -44,7 +49,9 @@ export function configurar(env = process.env) {
         : 'https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeConsultaProtocolo4',
     },
   };
-  if (env.CERT_PFX_PATH) {
+  // Na internet o certificado não é carregado: não há guarda segura nem disco persistente.
+  if (env.CERT_PFX_PATH && web) cfg.avisos.push('Certificado ignorado: consultas com certificado só funcionam no uso local');
+  if (env.CERT_PFX_PATH && !web) {
     cfg.certificado = { pfx: fs.readFileSync(env.CERT_PFX_PATH), passphrase: env.CERT_PFX_PASS || '' };
     try { tls.createSecureContext(cfg.certificado); }
     catch (e) { throw new Error(`Certificado não pôde ser aberto (${e.message}). Confira a senha; arquivos PFX com cifra antiga precisam ser reexportados.`); }

@@ -923,7 +923,10 @@ if(document.querySelector('meta[name="rs-servidor"]')){
     const r=await fetch('api/'+rota,{method:corpo?'POST':'GET',headers:{'X-Token':token,...(corpo?{'Content-Type':'application/json'}:{})},body:corpo?JSON.stringify(corpo):undefined});
     const j=await r.json().catch(()=>({erro:'Resposta inválida do servidor'}));if(!r.ok)throw new Error(j.erro||r.status);return j;
   };
-  $('#tkok').onclick=async()=>{token=$('#tk').value.trim();try{const s=await api('status');$('#integra-status').textContent=`Conectado · ambiente de ${s.ambiente} · certificado ${s.certificado?'carregado':'não configurado'}${s.cnpj?' · CNPJ '+s.cnpj:''}`;$('#integra-acoes').classList.remove('hide');$('#tk').value='';msg('');}catch(e){msg(e.message);}};
+  const porSessao=document.querySelector('meta[name="rs-servidor"]').content==='sessao';
+  const conectar=async()=>{try{const s=await api('status');$('#integra-status').textContent=`Conectado · ambiente de ${s.ambiente} · certificado ${s.certificado?'carregado':'não configurado'}${s.cnpj?' · CNPJ '+s.cnpj:''}`;$('#integra-acoes').classList.remove('hide');$('#tk').value='';msg('');if(!s.certificado)document.querySelectorAll('[data-i="nfe"],[data-i="sit"],[data-i="nfse"]').forEach(b=>b.classList.add('hide'));}catch(e){msg(e.message);}};
+  $('#tkok').onclick=()=>{token=$('#tk').value.trim();conectar();};
+  if(porSessao){$('#tk').parentElement.classList.add('hide');$('#tkok').classList.add('hide');conectar();}
   const acoes={
     async selic(){const r=await api('selic');let novas=0,mud=0;for(const [k,v] of Object.entries(r.taxas)){if(SELIC[k]==null)novas++;else if(SELIC[k]!==v)mud++;SELIC[k]=v;}refresh();return `Selic atualizada pela série 4390: ${novas} mês(es) novo(s), ${mud} taxa(s) alterada(s).`;},
     async ncm(){const cods=[...new Set([...docs.values()].flatMap(d=>d.items.map(i=>i.ncm)).filter(Boolean))];if(!cods.length)return 'Carregue documentos antes.';
