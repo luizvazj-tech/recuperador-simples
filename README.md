@@ -27,7 +27,7 @@ Serviço web em Node, comando de início `npm start`, verificação de saúde em
 | `APP_USERS` | Alternativa para vários usuários, com senhas em hash (`npm run usuario -- nome`) |
 | `APP_SENHA_INICIAL` e `APP_LOGIN_INICIAL` | Primeiro acesso (usuário padrão `administrador`): abre somente a tela de troca, que gera a linha para `APP_USERS` |
 
-Sem usuário configurado, o acesso fica bloqueado. A sessão dura 8 horas e termina quando o servidor reinicia; cinco erros bloqueiam o usuário naquele endereço por 15 minutos. Na internet, o certificado é ignorado e as consultas que dependem dele ficam ocultas. Não há perfis de permissão nem segundo fator. O login protege o servidor, não o código, que está neste repositório.
+Sem usuário configurado, o acesso fica bloqueado, salvo se `APP_ACESSO_LIVRE=sim`, que desativa o login (limite global de 60 consultas por minuto; o certificado continua ignorado). Para religar o login, remova essa variável. A sessão dura 8 horas e termina quando o servidor reinicia; cinco erros bloqueiam o usuário naquele endereço por 15 minutos. Na internet, o certificado é ignorado e as consultas que dependem dele ficam ocultas. Não há perfis de permissão nem segundo fator. O login protege o servidor, não o código, que está neste repositório.
 
 ## Integrações
 

@@ -11,7 +11,7 @@ import { paginaLogin, paginaTroca, paginaConcluir } from './lib/paginas.js';
 const PAGINA = new URL('../public/index.html', import.meta.url);
 const LOCAIS = new Set(['127.0.0.1', 'localhost', '::1']);
 const CABECALHOS = {
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
   'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob: https://cdnjs.cloudflare.com; connect-src 'self' https://cdnjs.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
@@ -46,7 +46,16 @@ export function criarServidor(cfg, { requisitar } = {}) {
     ocupado.add(nome);
     try { return await fn(); } finally { ocupado.delete(nome); }
   };
-  const comLogin = cfg.web || cfg.usuarios.size > 0;
+  const comLogin = !cfg.livre && (cfg.web || cfg.usuarios.size > 0);
+  // Sem login, limita o total de consultas para não sobrecarregar as fontes do governo.
+  let recentes = [];
+  const excedeu = () => {
+    const agora = Date.now();
+    recentes = recentes.filter((t) => agora - t < 60e3);
+    if (recentes.length >= 60) return true;
+    recentes.push(agora);
+    return false;
+  };
   const auth = criarAutenticacao(cfg.usuarios);
   const rotas = {
     'GET /api/status': () => ({ ambiente: cfg.ambiente === '1' ? 'produção' : 'homologação', certificado: !!cfg.certificado, cnpj: cfg.cnpj }),
@@ -107,14 +116,15 @@ export function criarServidor(cfg, { requisitar } = {}) {
           return cfg.usuarios.size ? responder(200, paginaLogin(), HTML)
             : responder(503, paginaLogin('Acesso ainda não configurado. Defina APP_LOGIN e APP_SENHA no servidor.', false), HTML);
         }
-        let html = fs.readFileSync(PAGINA, 'utf8').replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta name="rs-servidor" content="${comLogin ? 'sessao' : 'senha'}">`);
+        let html = fs.readFileSync(PAGINA, 'utf8').replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta name="rs-servidor" content="${cfg.livre ? 'livre' : comLogin ? 'sessao' : 'senha'}">`);
         if (comLogin) html = html.replace('<header>', '<header>\n<form method="post" action="/sair" style="float:right;margin:0"><button class="sec">Sair</button></form>');
         return responder(200, html, HTML);
       }
       if (!u.pathname.startsWith('/api/')) return responder(404, { erro: 'Não encontrado' });
-      if (comLogin ? !sessao : !igual(String(req.headers['x-token'] || ''), cfg.token)) return responder(401, { erro: comLogin ? 'Sessão encerrada: recarregue a página e entre novamente' : 'Senha de acesso ausente ou incorreta' });
+      if (!cfg.livre && (comLogin ? !sessao : !igual(String(req.headers['x-token'] || ''), cfg.token))) return responder(401, { erro: comLogin ? 'Sessão encerrada: recarregue a página e entre novamente' : 'Senha de acesso ausente ou incorreta' });
       const rota = rotas[`${req.method} ${u.pathname}`];
       if (!rota) return responder(404, { erro: 'Não encontrado' });
+      if (cfg.livre && excedeu()) return responder(429, { erro: 'Muitas consultas. Aguarde um minuto.' });
       const dados = req.method === 'POST' ? await corpoJson(req) : {};
       responder(200, await rota(dados, u));
     } catch (e) {

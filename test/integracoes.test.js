@@ -189,3 +189,21 @@ test('Senha inicial: só abre a troca; a definitiva vale após o cadastro', asyn
   assert.match(await (await fetch(b.url, { headers: { cookie: c2 } })).text(), /rs-servidor/);
   b.s.close();
 });
+
+test('Acesso livre: dispensa login, mantém certificado desligado e limita consultas', async () => {
+  const cfg = configurar({ HOST: '0.0.0.0', APP_ACESSO_LIVRE: 'sim', APP_SENHA_INICIAL: 'inicial-ficticia', CERT_PFX_PATH: '/inexistente' });
+  assert.equal(cfg.livre, true); assert.equal(cfg.certificado, null);
+  assert.equal(configurar({ APP_ACESSO_LIVRE: 'sim' }).livre, false);
+  const s = criarServidor(cfg);
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${s.address().port}`;
+  const pag = await (await fetch(url)).text();
+  assert.match(pag, /content="livre"/); assert.doesNotMatch(pag, /action="\/sair"|action="\/entrar"/);
+  assert.equal((await fetch(url + '/api/status')).status, 200);
+  assert.equal((await fetch(url + '/api/nfe/capturar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 409);
+  assert.equal((await fetch(url + '/api/status', { method: 'POST', headers: { origin: 'https://malicioso.example' } })).status, 403);
+  const r = [];
+  for (let i = 0; i < 61; i++) r.push((await fetch(url + '/api/status')).status);
+  assert.equal(r.at(-1), 429);
+  s.close();
+});

@@ -22,6 +22,8 @@ export function configurar(env = process.env) {
   const { usuarios, avisos } = lerUsuarios(env);
   const cfg = {
     web, usuarios, avisos,
+    // Acesso sem senha, só na internet, onde o certificado nunca é carregado.
+    livre: web && String(env.APP_ACESSO_LIVRE || '').toLowerCase() === 'sim',
     porta: Number(env.PORT || 3000),
     host,
     token: env.APP_TOKEN || crypto.randomBytes(24).toString('base64url'),
