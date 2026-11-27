@@ -13,7 +13,8 @@ export async function gerarHash(senha, sal = crypto.randomBytes(16)) {
   return `scrypt$${sal.toString('base64url')}$${(await derivar(senha, sal)).toString('base64url')}`;
 }
 
-/* APP_USERS="ana:scrypt$sal$hash;bia:scrypt$sal$hash"  ou  APP_LOGIN + APP_SENHA */
+/* APP_USERS="ana:scrypt$sal$hash;bia:scrypt$sal$hash"  ou  APP_LOGIN + APP_SENHA.
+   APP_SENHA_INICIAL (com APP_LOGIN_INICIAL) só permite gerar a senha definitiva. */
 export function lerUsuarios(env) {
   const usuarios = new Map(), avisos = [];
   for (const item of String(env.APP_USERS || '').split(';').map((v) => v.trim()).filter(Boolean)) {
@@ -27,6 +28,15 @@ export function lerUsuarios(env) {
     else {
       const sal = crypto.randomBytes(16);
       usuarios.set(login, { sal, hash: crypto.scryptSync(String(env.APP_SENHA), sal, 32, SCRYPT) });
+    }
+  }
+  if (env.APP_SENHA_INICIAL) {
+    const nome = String(env.APP_LOGIN_INICIAL || 'administrador').trim().toLowerCase();
+    // Havendo senha definitiva para o usuário, a inicial deixa de valer.
+    if (!usuarios.has(nome)) {
+      const sal = crypto.randomBytes(16), inicial = crypto.scryptSync(String(env.APP_SENHA_INICIAL), sal, 32, SCRYPT);
+      usuarios.set(nome, { sal, hash: inicial, trocar: true });
+      avisos.push('Há senha inicial ativa: ela só permite a troca. Cadastre a nova senha em APP_USERS.');
     }
   }
   return { usuarios, avisos };
@@ -59,8 +69,9 @@ export function criarAutenticacao(usuarios, agora = () => Date.now()) {
       for (const [id, s] of sessoes) if (s.expira < agora()) sessoes.delete(id);
       if (sessoes.size >= 500) sessoes.delete(sessoes.keys().next().value);
       const id = crypto.randomBytes(32).toString('base64url');
-      sessoes.set(id, { usuario: n, expira: agora() + DURACAO });
-      return { ok: true, id, usuario: n, segundos: DURACAO / 1000 };
+      const trocar = !!u.trocar, duracao = trocar ? JANELA : DURACAO;
+      sessoes.set(id, { usuario: n, trocar, expira: agora() + duracao });
+      return { ok: true, id, usuario: n, segundos: duracao / 1000 };
     },
     sessao(req) {
       const id = cookie(req), s = id && sessoes.get(id);
@@ -69,5 +80,15 @@ export function criarAutenticacao(usuarios, agora = () => Date.now()) {
       return s;
     },
     sair(req) { sessoes.delete(cookie(req)); },
+    /* Devolve a linha para APP_USERS. Nada é gravado: o disco da hospedagem não persiste. */
+    async novaSenha(usuario, senha, repeticao) {
+      const s = String(senha || ''), u = usuarios.get(usuario);
+      if (s.length < SENHA_MINIMA || s.length > 200) return { erro: `A nova senha deve ter de ${SENHA_MINIMA} a 200 caracteres.` };
+      if (s !== String(repeticao || '')) return { erro: 'As duas senhas não conferem.' };
+      if (s.toLowerCase().includes(usuario)) return { erro: 'A senha não pode conter o nome do usuário.' };
+      if (new Set(s).size < 5) return { erro: 'Use uma senha menos repetitiva.' };
+      if (crypto.timingSafeEqual(await derivar(s, u.sal), u.hash)) return { erro: 'A nova senha deve ser diferente da inicial.' };
+      return { linha: `${usuario}:${await gerarHash(s)}` };
+    },
   };
 }

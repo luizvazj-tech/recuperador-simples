@@ -1,6 +1,6 @@
 {
   "name": "recuperador-simples",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Apuração de créditos tributários do Simples Nacional, com integrações gratuitas a fontes do governo",
   "type": "module",

@@ -157,3 +157,35 @@ test('Login: sem usuário na internet fica bloqueado; hash funciona', async () =
   assert.equal((await auth.entrar('bia', 'outra-senha-ficticia', 'x')).ok, true);
   assert.equal((await auth.entrar('bia', 'errada', 'x')).ok, false);
 });
+
+test('Senha inicial: só abre a troca; a definitiva vale após o cadastro', async () => {
+  const env = { HOST: '0.0.0.0', APP_SENHA_INICIAL: 'inicial-ficticia' };
+  const subir = async (e) => {
+    const s = criarServidor(configurar(e));
+    await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+    const url = `http://127.0.0.1:${s.address().port}`;
+    const enviar = (caminho, campos, cookie = '') => fetch(url + caminho, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded', cookie }, body: new URLSearchParams(campos).toString() });
+    return { s, url, enviar };
+  };
+  const a = await subir(env);
+  const entrada = await a.enviar('/entrar', { usuario: 'Administrador', senha: 'inicial-ficticia' });
+  const cookie = entrada.headers.get('set-cookie').split(';')[0];
+  const pagina = await (await fetch(a.url, { headers: { cookie } })).text();
+  assert.match(pagina, /trocar-senha/); assert.doesNotMatch(pagina, /rs-servidor|demoXml/);
+  assert.equal((await fetch(a.url + '/api/status', { headers: { cookie } })).status, 403);
+  for (const [nova, repeticao] of [['curta', 'curta'], ['inicial-ficticia', 'inicial-ficticia'], ['aaaaaaaaaaaaaa', 'aaaaaaaaaaaaaa'], ['definitiva-ficticia-9', 'outra-coisa-ficticia']]) {
+    assert.equal((await a.enviar('/trocar-senha', { nova, repeticao }, cookie)).status, 400);
+  }
+  const fim = await a.enviar('/trocar-senha', { nova: 'definitiva-ficticia-9', repeticao: 'definitiva-ficticia-9' }, cookie);
+  const linha = (await fim.text()).match(/<textarea[^>]*>([^<]+)<\/textarea>/)[1];
+  assert.equal((await fetch(a.url + '/api/status', { headers: { cookie } })).status, 401);
+  a.s.close();
+  // Com APP_USERS cadastrado, a inicial deixa de funcionar mesmo que continue definida.
+  const b = await subir({ ...env, APP_USERS: linha });
+  assert.equal((await b.enviar('/entrar', { usuario: 'Administrador', senha: 'inicial-ficticia' })).status, 401);
+  const ok = await b.enviar('/entrar', { usuario: 'Administrador', senha: 'definitiva-ficticia-9' });
+  assert.equal(ok.status, 303);
+  const c2 = ok.headers.get('set-cookie').split(';')[0];
+  assert.match(await (await fetch(b.url, { headers: { cookie: c2 } })).text(), /rs-servidor/);
+  b.s.close();
+});

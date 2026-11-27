@@ -6,7 +6,7 @@ import { distribuirNfe, situacaoPr } from './lib/nfe.js';
 import { distribuirNfse } from './lib/nfse.js';
 import { Erro } from './lib/util.js';
 import { criarAutenticacao } from './lib/auth.js';
-import { paginaLogin } from './lib/paginas.js';
+import { paginaLogin, paginaTroca, paginaConcluir } from './lib/paginas.js';
 
 const PAGINA = new URL('../public/index.html', import.meta.url);
 const LOCAIS = new Set(['127.0.0.1', 'localhost', '::1']);
@@ -89,6 +89,18 @@ export function criarServidor(cfg, { requisitar } = {}) {
       if (comLogin && req.method === 'POST' && u.pathname === '/sair') {
         auth.sair(req);
         return ir('/', { 'Set-Cookie': biscoito('', 0) });
+      }
+      // Sessão aberta com a senha inicial não alcança a ferramenta nem as consultas.
+      if (sessao?.trocar) {
+        if (req.method === 'POST' && u.pathname === '/trocar-senha') {
+          const f = new URLSearchParams(await corpo(req, 'application/x-www-form-urlencoded'));
+          const r = await auth.novaSenha(sessao.usuario, f.get('nova'), f.get('repeticao'));
+          if (r.erro) return responder(400, paginaTroca(r.erro), HTML);
+          auth.sair(req);
+          return responder(200, paginaConcluir(r.linha), HTML, { 'Set-Cookie': biscoito('', 0) });
+        }
+        if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) return responder(200, paginaTroca(), HTML);
+        return responder(403, { erro: 'Troque a senha inicial antes de usar a ferramenta' });
       }
       if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
         if (comLogin && !sessao) {
