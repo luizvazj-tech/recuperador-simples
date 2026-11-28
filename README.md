@@ -80,3 +80,8 @@ Cruza extratos do PGDAS-D, NFS-e (padrão nacional e ABRASF) e NF-e. Cada aponta
 | 6ª faixa, competências de 2027 em diante | Não recalculado |
 
 A lógica está em `public/motor.js`; os testes, em `test/motor.test.js`. Não foi validado com NFS-e, NF-e de DIFAL ou extratos com fator r reais.
+
+## Versão 0.10.0 (força-tarefa)
+Correção das falhas F1 a F8 da auditoria (F9 permanece como "conferir"), consolidação sem soma de valores sobrepostos, Módulo 7 no relatório do Módulo 6, leitura de CF-e SAT e ZIP64, lista de arquivos rejeitados, tabela própria de NCM com vigência, prova de substituição tributária e de exportação, aviso de Selic desatualizada.
+
+Alíquotas modais de ICMS das 27 UFs: coletadas em fontes secundárias, **não conferidas em fonte oficial**, sem alíquotas por produto, adicionais específicos ou benefícios. Anotações por Município são feitas pelo usuário; a ferramenta não traz alíquotas nem benefícios de ISS. Sem validação com documentos reais nas novas rotinas.

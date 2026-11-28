@@ -25,7 +25,25 @@ const AL1 = [[4, 0], [7.3, 594000], [9.5, 1386000], [10.7, 2250000], [14.3, 8730
 
 const faixaDe = (rbt) => LIM.findIndex((l) => rbt <= l);
 const efetiva = (tab, f, rbt) => (rbt > 0 ? (rbt * tab[f][0] / 100 - tab[f][1]) / rbt : tab[f][0] / 100);
+// Anexo II (LC nº 155/2016): usado somente na atividade com IPI e ISS simultâneos (art. 18, § 4º, VI).
+const AL2 = [[4.5, 0], [7.8, 594000], [10, 1386000], [11.2, 2250000], [14.7, 8550000]], REP2 = [5.5, 3.5, 11.51, 2.49, 37.5, 32, 7.5, 0];
+/* Anexos III a V e dois compostos: 'III-T' (transporte e comunicação, § 5º-E) e 'II-ISS' (§ 4º, VI). */
 function calcular(anexo, rbt, receita, excluir = []) {
+  if (anexo === 'III-T' || anexo === 'II-ISS') {
+    const f = faixaDe(rbt), iii = calcular('III', rbt, 0);
+    if (f < 0 || f > 4 || !iii) return null;
+    let ae, partes;
+    if (anexo === 'III-T') {
+      const icms = efetiva(AL1, f, rbt) * ICMS1[f] / 100;
+      partes = REP.III[f].map((p, i) => (i === 7 ? 0 : i === 5 ? icms : iii.ae * p / 100));
+    } else {
+      const a2 = efetiva(AL2, f, rbt);
+      partes = REP2.map((p, i) => (i === 7 ? iii.iss : i === 5 ? 0 : a2 * p / 100));
+    }
+    ae = partes.reduce((a, b) => a + b, 0);
+    const trib = partes.map((p, i) => (excluir.includes(TRIB[i]) ? 0 : Math.round(receita * p + 1e-7)));
+    return { anexo, faixa: f + 1, ae, iss: partes[7], trib, total: trib.reduce((a, b) => a + b, 0) };
+  }
   const f = faixaDe(rbt);
   if (!AL[anexo] || f < 0) return null;
   const ae = efetiva(AL[anexo], f, rbt);
@@ -42,10 +60,14 @@ function classificar(desc) {
   const d = String(desc).replace(/\s+/g, ' ');
   const exporta = /para o exterior/i.test(d.replace(/exceto para o exterior/gi, ''));
   const anexos = [...d.matchAll(/Anexo (III|IV|V)\b/g)].map((m) => m[1]);
-  const grupo = /^Revenda/i.test(d) ? 'revenda' : /^Venda de mercadorias industrializadas/i.test(d) ? 'industria' : /loca[çc][ãa]o de bens m[óo]veis/i.test(d) ? 'locacao' : /servi[çc]|advocat|cont[áa]b/i.test(d) || anexos.length ? 'servico' : 'outro';
+  const locacao = /loca[çc][ãa]o de bens m[óo]veis/i.test(d);
+  const transporte = /transporte[^-]*(interestadual|intermunicipal)|(interestadual|intermunicipal)[^-]*transporte|servi[çc]os? de comunica[çc][ãa]o/i.test(d);
+  const ipiIss = /IPI e (de )?ISS|incid[êe]ncia simult[âa]nea/i.test(d);
+  const grupo = ipiIss ? 'ipi-iss' : transporte ? 'transporte' : /^Revenda/i.test(d) ? 'revenda' : /^Venda de mercadorias industrializadas/i.test(d) ? 'industria' : locacao ? 'locacao' : /servi[çc]|advocat|cont[áa]b/i.test(d) || anexos.length ? 'servico' : 'outro';
   const sujeito = /fator.{0,5}r/i.test(d) ? !/n[ãa]o sujeitos ao fator/i.test(d) : null;
   return {
-    grupo, anexo: new Set(anexos).size === 1 ? anexos[0] : null, sujeito, exporta,
+    grupo, anexo: grupo === 'transporte' ? 'III-T' : grupo === 'ipi-iss' ? 'II-ISS' : new Set(anexos).size === 1 ? anexos[0] : grupo === 'locacao' ? 'III' : null, sujeito, exporta,
+    comSt: /com substitui[^,]*ICMS|substitui[çc][ãa]o tribut[áa]ria de ICMS/i.test(d) && !/sem substitui/i.test(d),
     retido: /com reten[çc][ãa]o/i.test(d),
     fixo: /valor fixo/i.test(d) && !/sem valor fixo/i.test(d),
     outroMunicipio: /outro\(?s?\)? Munic/i.test(d),
@@ -135,6 +157,7 @@ function lerNfe(x) {
         return {
           ncm: val(p, 'NCM'), cfop: val(p, 'CFOP'), desc: val(p, 'xProd'), orig: val(icms, 'orig'), cst: val(icms, 'CST'), csosn: val(icms, 'CSOSN'),
           pIcms: num(val(icms, 'pICMS')), valor: val(p, 'indTot') === '0' ? 0 : cent(val(p, 'vProd')) - cent(val(p, 'vDesc')) + cent(val(p, 'vFrete')) + cent(val(p, 'vSeg')) + cent(val(p, 'vOutro')) + cent(val(imp, 'IPI', 'IPITrib', 'vIPI')),
+          ipi: cent(val(imp, 'IPI', 'IPITrib', 'vIPI')),
           ufDestIcms: cent(val(uf, 'vICMSUFDest')) + cent(val(uf, 'vFCPUFDest')),
         };
       }),
@@ -175,6 +198,8 @@ const NO_LOCAL = ['0305', '0702', '0719', '1414', '0704', '0705', '0709', '0710'
 const foraDoEstabelecimento = (cod) => { const s = cod.slice(0, 4), item = cod.slice(0, 2); return NO_LOCAL.includes(s) || (item === '12' && s !== '1213') || item === '16' || item === '20'; };
 const NO_TOMADOR = ['0422', '0423', '0509', '1501', '1509'];
 
+/* CFOP do remetente que indicam aquisição de mercadoria ou bem: vendas (6101 a 6129), 6402 não entra (ST) e venda de ativo (6551). */
+const aquisicao = (cfop) => /^61(0\d|1\d|2\d)$/.test(cfop) || cfop === '6551';
 const SUL_SUDESTE = ['PR', 'SC', 'RS', 'SP', 'RJ', 'MG'];
 function aliquotaInterestadual(item, ufO, ufD) {
   if (item.pIcms > 0 && [4, 7, 12].includes(item.pIcms)) return { p: item.pIcms, origem: 'destacada na nota' };
@@ -188,9 +213,50 @@ const REGRAS_PADRAO = [{
   norma: 'Lei do Paraná nº 15.562/2007, art. 3º; RICMS/PR (Decreto nº 7.871/2017), Anexo XI, art. 3º',
   fonte: 'https://atendimento.fazenda.pr.gov.br/sacsefa/portal/assuntosReferente/46', conferida: false,
 }];
+/* Alíquota modal interna por UF, coletada em fontes SECUNDÁRIAS em 28/11/2026 e não conferida em fonte oficial.
+   A vigência começa no primeiro mês integral indicado (a data mais recente quando as fontes divergem). */
+const FONTE_ALIQ = 'https://www.barbieriadvogados.com/tabela-icms-2026/';
+const MODAIS = [
+  ['AC', 19, '2023-04', 'LC nº 55/1997, art. 18, I (LC nº 422/2022)'], ['AL', 20.5, '2026-04', 'Lei nº 5.900/1996, art. 17, I, "b" (Lei nº 9.776/2025)', 'Há adicional de fundo de combate à pobreza em hipóteses específicas, não incluído.'],
+  ['AM', 20, '2023-04', 'LC nº 19/1997, art. 12, I, "b" (LCs nº 242/2022 e nº 244/2023)'], ['AP', 18, '2016-01', 'Lei nº 400/1997, art. 37, III, "i" (Lei nº 1.949/2015)'],
+  ['BA', 20.5, '2024-03', 'Lei nº 7.014/1996, art. 15, I (Lei nº 14.629/2023)'], ['CE', 20, '2024-01', 'Lei nº 12.670/1996, art. 44, I, "c" (Lei nº 18.305/2023)'],
+  ['DF', 20, '2024-02', 'Lei nº 1.254/1996, art. 18, II, "c" (Lei nº 7.326/2023)'], ['ES', 17, '2016-01', 'Lei nº 7.000/2001, art. 20, I'],
+  ['GO', 19, '2024-04', 'Lei nº 11.651/1991, art. 27, I (Lei nº 22.460/2023)'], ['MA', 23, '2025-03', 'Lei nº 7.799/2002, art. 23, III (Lei nº 12.426/2024)'],
+  ['MG', 18, '2016-01', 'RICMS/MG (Decreto nº 48.589/2023), Anexo I, item 7.1'], ['MS', 17, '2016-01', 'Lei nº 1.810/1997, art. 41, III, "a" (Lei nº 3.477/2007)'],
+  ['MT', 17, '2020-01', 'Lei nº 7.098/1998, art. 14, I'], ['PA', 19, '2024-04', 'Lei nº 5.530/1989, art. 12, VII (Lei nº 9.755/2022)', 'Fontes divergem quanto ao início da vigência.'],
+  ['PB', 20, '2024-01', 'Lei nº 6.379/1996, art. 11, I (Lei nº 12.788/2023)'], ['PE', 20.5, '2024-01', 'Lei nº 15.730/2016, art. 15, VII', 'Conferir o número da lei alteradora.'],
+  ['PI', 22.5, '2025-04', 'Lei nº 4.257/1989, art. 23, I, "c" (Lei nº 8.558/2024)'], ['PR', 19.5, '2024-04', 'Lei nº 11.580/1996, art. 14, VIII (Lei nº 21.850/2023)'],
+  ['RJ', 22, '2024-04', 'Lei nº 2.657/1996, art. 14, I (Lei nº 10.253/2023); LC nº 210/2023', '20% mais 2 pontos do FECP, com exceções.'], ['RN', 20, '2025-04', 'Lei nº 6.968/1996, art. 27, I, "a" (Lei nº 11.999/2024)'],
+  ['RO', 19.5, '2024-02', 'Lei nº 688/1996, art. 27, I, "c" (Lei nº 5.634/2023)'], ['RR', 20, '2023-04', 'Lei nº 59/1993, art. 32, I, "d" (Lei nº 1.767/2022)'],
+  ['RS', 17, '2024-01', 'Norma não identificada na fonte'], ['SC', 17, '2016-01', 'RICMS/SC, art. 26, I'],
+  ['SE', 19, '2023-04', 'Lei nº 3.796/1996, art. 18, I, "j" (Lei nº 9.176/2023)', 'Há adicional de 1 ponto em hipóteses específicas, não incluído.'], ['SP', 18, '2021-02', 'RICMS/SP, art. 52, I'],
+  ['TO', 20, '2023-04', 'Lei nº 1.287/2001, art. 27, II (Lei nº 4.141/2023)', 'Início da vigência não confirmado.'],
+];
+for (const [uf, percentual, inicio, norma, texto] of MODAIS) REGRAS_PADRAO.push({ id: 'modal-' + uf, tipo: 'aliquota_interna', tributo: 'ICMS', uf, municipio: '', item: '', percentual, inicio, fim: '', norma, texto: texto || '', fonte: FONTE_ALIQ, conferida: false });
+const CAPITAIS = [['AC', 'Rio Branco', '1200401'], ['AL', 'Maceió', '2704302'], ['AM', 'Manaus', '1302603'], ['AP', 'Macapá', '1600303'], ['BA', 'Salvador', '2927408'], ['CE', 'Fortaleza', '2304400'], ['DF', 'Brasília', '5300108'], ['ES', 'Vitória', '3205309'], ['GO', 'Goiânia', '5208707'], ['MA', 'São Luís', '2111300'], ['MG', 'Belo Horizonte', '3106200'], ['MS', 'Campo Grande', '5002704'], ['MT', 'Cuiabá', '5103403'], ['PA', 'Belém', '1501402'], ['PB', 'João Pessoa', '2507507'], ['PE', 'Recife', '2611606'], ['PI', 'Teresina', '2211001'], ['PR', 'Curitiba', '4106902'], ['RJ', 'Rio de Janeiro', '3304557'], ['RN', 'Natal', '2408102'], ['RO', 'Porto Velho', '1100205'], ['RR', 'Boa Vista', '1400100'], ['RS', 'Porto Alegre', '4314902'], ['SC', 'Florianópolis', '4205407'], ['SE', 'Aracaju', '2800308'], ['SP', 'São Paulo', '3550308'], ['TO', 'Palmas', '1721000']];
 const vigente = (r, comp) => (!r.inicio || comp >= r.inicio) && (!r.fim || comp <= r.fim);
-const casaLocal = (r, uf, mun) => (!r.uf || r.uf === uf) && (!r.municipio || doc(r.municipio) === doc(mun));
+const nomeLocal = (s) => doc(String(s || '').normalize('NFD').replace(/\p{M}/gu, ''));
+const casaLocal = (r, uf, mun) => (!r.uf || r.uf === uf) && (!r.municipio || nomeLocal(r.municipio) === nomeLocal(mun));
+const casaCodigo = (r, ...cods) => (!r.municipio && !r.codigo) || cods.some((c) => c && (c === r.codigo || c === nomeLocal(r.municipio)));
 const casaItem = (r, cod) => !r.item || String(cod || '').startsWith(String(r.item).replace(/\D/g, ''));
+
+/* ---------- consolidação entre origens ---------- */
+const DAS = ['IRPJ', 'CSLL', 'COFINS', 'PIS', 'CPP', 'ICMS', 'IPI', 'ISS'];
+const tributos = (t) => { const s = String(t || '').toUpperCase(); if (s === 'SIMPLES NACIONAL') return DAS; return s.split(',').map((x) => x.trim()).filter(Boolean); };
+/* Linhas de origens diferentes que alcançam o mesmo tributo na mesma competência não se somam:
+   prevalece o grupo de menor valor e o outro fica marcado como sobreposto. */
+function consolidar(linhas) {
+  const grupos = new Map();
+  linhas.forEach((l) => { if (l.bucket !== 'ok' && l.bucket !== 'conf') return; const k = l.comp + '|' + l.origem; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); });
+  const soma = (g) => g.reduce((s, l) => s + l.principal, 0), aceitas = [], sobrepostas = new Set();
+  for (const g of [...grupos.values()].sort((a, b) => soma(a) - soma(b))) {
+    for (const l of g) {
+      const t = tributos(l.tributo), outra = aceitas.find((a) => a.comp === l.comp && a.origem !== l.origem && tributos(a.tributo).some((x) => t.includes(x)));
+      if (outra) sobrepostas.add(l); else aceitas.push(l);
+    }
+  }
+  return linhas.map((l) => (sobrepostas.has(l) ? { ...l, bucket: 'sobre', status: 'Sobreposto a outra apuração: não somado', cls: 't-warn' } : l));
+}
 
 /* ---------- textos de providência ---------- */
 const PGDAS = 'Retificar o PGDAS-D da competência, com a segregação correta, somente após conferir os documentos; em seguida, pedir a restituição ao ente competente pelo meio definido pelo Comitê Gestor ou compensar com débito do mesmo ente e tributo.';
@@ -199,7 +265,9 @@ const DEBITO = 'Retificar o PGDAS-D, apurar a diferença e recolher o complement
 
 function diagnosticar(e) {
   const hoje = e.hoje || new Date().toISOString().slice(0, 10), regras = e.regras || REGRAS_PADRAO, out = [];
+  let fase = 'extrato';
   const add = (f) => {
+    f.origem = 'M7-' + fase;
     const lim = f.comp ? limite(f.comp) : '';
     if (f.tipo === 'credito' && lim && lim < hoje) { f.tipo = 'prescrito'; f.achado += ' Prazo de cinco anos aparentemente esgotado, considerada a data estimada do vencimento.'; }
     out.push({ valor: 0, tributo: '', ente: '', cnpj: '', prova: '', ...f, limite: lim });
@@ -215,6 +283,7 @@ function diagnosticar(e) {
   };
 
   for (const x of extratos) {
+    fase = 'extrato';
     const comp = compDe(x.pa), cnpj = x.cnpj.slice(0, 8), rbt = x.rbt12p ?? x.rbt12, base = { comp, cnpj };
     const rec = e.recibos?.get?.(x.apuracao);
     if (rec && (rec.receita !== x.rpa || rec.debito !== x.total?.[8])) add({ ...base, tipo: 'sanear', titulo: 'Recibo diverge do extrato', achado: 'Receita ou débito do recibo não conferem com o extrato.', correcao: 'Obter o extrato e o recibo da última apuração transmitida.', como: 'Emitir novamente no Portal do Simples Nacional e reimportar o par de documentos.', base: 'LC nº 123/2006, art. 18, § 15-A [VERIFICAR FONTE OFICIAL].', prova: 'Extrato e recibo' });
@@ -227,18 +296,24 @@ function diagnosticar(e) {
     x.ativ.forEach((a, i) => {
       const c = classificar(a.desc), rotulo = `Atividade ${i + 1}`, t = a.trib?.slice(0, 8); // a 9ª coluna é o total
       if (!t) { add({ ...base, tipo: 'sanear', titulo: `${rotulo}: tributos não lidos`, achado: 'Não foi possível ler os valores por tributo.', correcao: 'Conferir manualmente.', como: 'Comparar com o PDF.', base: 'LC nº 123/2006, art. 18.' }); return; }
+      const ja = new Set(); // tributos já apontados: não voltam a ser somados em outro apontamento
       const indevido = (nomes, titulo, achado, correcao, fundamento, ente, prova) => {
+        nomes = nomes.filter((n) => !ja.has(n));
         const v = nomes.reduce((s, n) => s + t[TRIB.indexOf(n)], 0);
+        if (v > TOL) nomes.forEach((n) => ja.add(n));
         if (v > TOL) add({ ...base, tipo: x.semPagamento ? 'conferir' : 'credito', titulo: `${rotulo}: ${titulo}`, tributo: nomes.filter((n) => t[TRIB.indexOf(n)]).join(', '), ente, valor: v, achado, correcao, como: PGDAS, base: `${fundamento}; ${BASE_REST}`, prova });
       };
       if (c.retido) indevido(['ISS'], 'ISS cobrado no DAS sobre receita com retenção', 'A atividade foi declarada com retenção, mas há ISS no débito.', 'Excluir o ISS desta receita no DAS.', 'LC nº 123/2006, art. 18, § 4º-A, II, e art. 21, § 4º', 'Município', 'NFS-e com retenção e comprovante do tomador');
       if (c.exporta) indevido(['Cofins', 'PIS', 'ISS', 'IPI', 'ICMS'], 'tributos imunes ou não incidentes sobre exportação', 'Há tributos desonerados sobre receita declarada como exportação.', 'Segregar a receita de exportação.', 'CF, art. 149, § 2º, I; LC nº 123/2006, art. 18, §§ 4º-A, IV, e 14; LC nº 116/2003, art. 2º, I e parágrafo único; STF, Tema 207', 'União e Município', 'Contrato, fatura, ingresso de divisas e prova de que o resultado ocorreu no exterior');
       if (c.anexo === 'IV') indevido(['CPP'], 'CPP no DAS em atividade do Anexo IV', 'O Anexo IV não inclui a contribuição patronal no DAS.', 'Reenquadrar a receita e conferir o recolhimento previdenciário em separado.', 'LC nº 123/2006, art. 18, § 5º-C', 'União', 'Extrato, DCTFWeb e guias');
 
+      if (c.grupo === 'locacao') indevido(['ISS'], 'ISS no DAS em locação de bens móveis', 'A locação de bens móveis é tributada sem a parcela do ISS.', 'Excluir o ISS desta receita no DAS, confirmado que não há serviço embutido no contrato.', 'LC nº 123/2006, art. 18, § 4º, V', 'Município', 'Contrato de locação e documentos de cobrança');
+
       // Regras estaduais e municipais cadastradas.
       for (const r of regras.filter((r) => ['isencao', 'reducao', 'observacao'].includes(r.tipo) && vigente(r, comp) && casaLocal(r, x.uf, x.municipio))) {
         const anexoAtiv = c.grupo === 'revenda' ? 'I' : c.grupo === 'industria' ? 'II' : c.anexo;
         if (r.anexos?.length && !r.anexos.includes(anexoAtiv)) continue;
+        if (r.tipo === 'observacao' && r.tributo === 'ISS' && !['servico', 'locacao', 'ipi-iss'].includes(c.grupo)) continue;
         if (rbt == null || rbt < (r.rbtMin || 0) || (r.rbtMax && rbt > r.rbtMax)) continue;
         if (r.tipo === 'observacao') { add({ ...base, tipo: 'conferir', titulo: `${rotulo}: tratamento local a examinar`, tributo: r.tributo, achado: r.texto || 'Há regra local cadastrada para esta situação.', correcao: 'Verificar se a empresa preenche os requisitos.', como: 'Ler a norma, reunir a prova dos requisitos e, se cabível, segregar no PGDAS-D.', base: `${r.norma}; LC nº 123/2006, art. 18, §§ 20 e 20-A.` }); continue; }
         const k = TRIB.indexOf(r.tributo); if (k < 0 || t[k] <= TOL) continue;
@@ -248,47 +323,70 @@ function diagnosticar(e) {
         else if (r.tributo === 'ICMS' && c.grupo === 'revenda' && faixaDe(rbt) < 5) { const f = faixaDe(rbt); esperado = Math.round(a.receita * efetiva(AL1, f, rbt) * ICMS1[f] / 100 * (1 - r.percentual / 100)); }
         const origem = r.conferida ? '' : ' Regra ainda não marcada como conferida em fonte oficial.';
         if (esperado === null) add({ ...base, tipo: 'conferir', titulo: `${rotulo}: ${r.tipo} local não calculada`, tributo: r.tributo, achado: `A regra alcança a atividade, mas o valor devido não pôde ser calculado.${origem}`, correcao: 'Calcular manualmente.', como: 'Aplicar a norma à alíquota efetiva da competência.', base: `${r.norma} [VERIFICAR FONTE OFICIAL]` });
-        else if (t[k] - esperado > TOL) add({ ...base, tipo: r.conferida && !x.semPagamento ? 'credito' : 'conferir', titulo: `${rotulo}: ${r.tributo} acima do previsto na ${r.tipo === 'isencao' ? 'isenção' : 'redução'} local`, tributo: r.tributo, ente: r.tributo === 'ICMS' ? 'Estado' : 'Município', valor: t[k] - esperado, achado: `Declarado ${brl(t[k])}; esperado ${brl(esperado)}.${origem}`, correcao: 'Informar a isenção ou redução na segregação, se atendidos os requisitos.', como: PGDAS, base: `${r.norma}; LC nº 123/2006, art. 18, §§ 20 e 20-A; ${BASE_REST}`, prova: 'Texto vigente da norma local e prova dos requisitos' });
+        else if (!ja.has(r.tributo) && t[k] - esperado > TOL && ja.add(r.tributo)) add({ ...base, tipo: r.conferida && !x.semPagamento ? 'credito' : 'conferir', titulo: `${rotulo}: ${r.tributo} acima do previsto na ${r.tipo === 'isencao' ? 'isenção' : 'redução'} local`, tributo: r.tributo, ente: r.tributo === 'ICMS' ? 'Estado' : 'Município', valor: t[k] - esperado, achado: `Declarado ${brl(t[k])}; esperado ${brl(esperado)}.${origem}`, correcao: 'Informar a isenção ou redução na segregação, se atendidos os requisitos.', como: PGDAS, base: `${r.norma}; LC nº 123/2006, art. 18, §§ 20 e 20-A; ${BASE_REST}`, prova: 'Texto vigente da norma local e prova dos requisitos' });
       }
 
-      if (c.grupo !== 'servico' && c.grupo !== 'locacao') return;
-      if (!c.anexo) { add({ ...base, tipo: 'conferir', titulo: `${rotulo}: anexo não identificado`, achado: `Descrição não classificada: ${a.desc.slice(0, 160)}`, correcao: 'Definir o anexo e recalcular manualmente.', como: 'Confrontar o CNAE, o contrato e as notas com os §§ do art. 18.', base: 'LC nº 123/2006, art. 18, §§ 5º-B a 5º-F e 5º-I.' }); return; }
+      if (!['servico', 'locacao', 'transporte', 'ipi-iss'].includes(c.grupo)) return;
       if (rbt == null) { add({ ...base, tipo: 'sanear', titulo: `${rotulo}: RBT12 ausente`, achado: 'Sem RBT12 não há recálculo.', correcao: 'Conferir o extrato.', como: 'Reimportar ou informar manualmente.', base: 'LC nº 123/2006, art. 18, § 1º.' }); return; }
 
       const excluir = [];
-      if (c.retido || c.fixo || x.impedido) excluir.push('ISS');
+      if (c.retido || c.fixo || x.impedido || c.grupo === 'locacao') excluir.push('ISS');
       if (c.exporta) excluir.push('Cofins', 'PIS', 'ISS', 'IPI', 'ICMS');
-      const esp = calcular(c.anexo, rbt, a.receita, excluir);
-      if (!esp || esp.faixa === 6) add({ ...base, tipo: 'conferir', titulo: `${rotulo}: receita acima do sublimite`, achado: 'Na sexta faixa o ISS é apurado fora do DAS; o recálculo automático não foi aplicado.', correcao: 'Conferir manualmente.', como: 'Aplicar o Anexo correspondente e a legislação municipal.', base: 'LC nº 123/2006, arts. 19 e 20 e Anexos III a V.' });
-      else if (!c.beneficio) {
-        const dec = t.reduce((s, v) => s + v, 0), dif = dec - esp.total;
-        if (Math.abs(dif) > TOL * 2) {
-          const quais = TRIB.filter((_, k) => Math.abs(t[k] - esp.trib[k]) > TOL).map((n) => `${n}: declarado ${brl(t[TRIB.indexOf(n)])}, recalculado ${brl(esp.trib[TRIB.indexOf(n)])}`).join('; ');
-          add({ ...base, tipo: dif > 0 ? (x.semPagamento ? 'conferir' : 'credito') : 'debito', titulo: `${rotulo}: valor do DAS diverge do recálculo`, tributo: 'Simples Nacional', valor: Math.abs(dif), achado: `Anexo ${c.anexo}, ${esp.faixa}ª faixa, alíquota efetiva ${pct(esp.ae)}. ${quais}.`, correcao: 'Identificar a causa (RBT12, anexo, segregação, benefício) e ajustar.', como: dif > 0 ? PGDAS : DEBITO, base: `LC nº 123/2006, art. 18, §§ 1º-A e 4º, e Anexo ${c.anexo}; ${dif > 0 ? BASE_REST : 'art. 35.'}`, prova: 'Extrato e comprovante de arrecadação' });
-        }
-      }
+      if (x.impedido || (c.grupo === 'transporte' && c.comSt)) excluir.push('ICMS');
+      const dec = t.reduce((s, v) => s + v, 0);
+      const k = cnpj + comp, folha = e.folha?.[k] ?? folhaDoExtrato(x.folha, comp);
 
-      // Fator r
-      const sujeito = c.sujeito === true || c.anexo === 'V' || e.sujeitoFatorR?.[cnpj] === true;
-      if (sujeito && !c.exporta) {
-        const k = cnpj + comp, folha = e.folha?.[k] ?? folhaDoExtrato(x.folha, comp);
+      /* Anexo não escrito na descrição: escolha do usuário ou o único que reproduz os valores declarados. */
+      let anexo = c.anexo, inferido = false;
+      if (!anexo) {
+        const manual = e.anexoManual?.[`${k}|${i}`];
+        const compativeis = ['III', 'IV', 'V'].filter((n) => { const y = calcular(n, rbt, a.receita, excluir); return y && Math.abs(y.total - dec) <= TOL * 2; });
+        anexo = manual || (compativeis.length === 1 ? compativeis[0] : null);
+        inferido = !!anexo;
+        if (inferido) add({ ...base, tipo: 'sanear', titulo: `${rotulo}: Anexo ${anexo} ${manual ? 'informado manualmente' : 'deduzido dos valores declarados'}`, achado: `A descrição não indica o anexo: ${a.desc.slice(0, 160)}`, correcao: 'Confirmar o anexo no PGDAS-D antes de usar o resultado.', como: 'Confrontar o CNAE, o contrato e as notas com os §§ do art. 18.', base: 'LC nº 123/2006, art. 18, §§ 5º-B a 5º-F, 5º-I e 5º-J.', prova: 'Extrato e contratos' });
+        else { add({ ...base, tipo: 'conferir', titulo: `${rotulo}: anexo não identificado`, achado: `Descrição não classificada: ${a.desc.slice(0, 160)}`, correcao: 'Escolher o anexo no Módulo 7 para recalcular.', como: 'Confrontar o CNAE, o contrato e as notas com os §§ do art. 18.', base: 'LC nº 123/2006, art. 18, §§ 5º-B a 5º-F e 5º-I.', semAnexo: `${k}|${i}` }); return; }
+      }
+      const firme = (dif) => !x.semPagamento && !inferido && dif > 0;
+
+      /* Fator r: quando indica outro anexo, absorve a divergência de cálculo para não somar duas vezes. */
+      const sujeito = c.sujeito === true || anexo === 'V' || e.sujeitoFatorR?.[cnpj] === true;
+      let porFator = false;
+      if (sujeito && !c.exporta && (anexo === 'III' || anexo === 'V') && c.grupo === 'servico') {
         if (folha == null || !x.rbt12) add({ ...base, tipo: 'conferir', titulo: `${rotulo}: fator r sem folha informada`, achado: 'A atividade depende do fator r e não há folha dos 12 meses anteriores.', correcao: 'Informar a folha, com encargos, no quadro do fator r.', como: 'Somar remunerações, pró-labore, contribuição patronal previdenciária e FGTS efetivamente recolhidos nos 12 meses anteriores.', base: 'LC nº 123/2006, art. 18, §§ 5º-J, 5º-K, 5º-M e 24.', prova: 'eSocial, DCTFWeb, GFD e folhas' });
         else {
           const r = folha / x.rbt12, devidoAnexo = r >= 0.28 ? 'III' : 'V';
-          const nota = x.rbt12p != null && x.rbt12p !== x.rbt12 ? ' Empresa em início de atividade: conferir a regra própria de cálculo da razão [VERIFICAR FONTE OFICIAL].' : '';
-          if (c.anexo !== devidoAnexo && (c.anexo === 'III' || c.anexo === 'V')) {
-            const certo = calcular(devidoAnexo, rbt, a.receita, excluir), dif = t.reduce((s, v) => s + v, 0) - certo.total;
-            add({ ...base, tipo: dif > 0 ? (x.semPagamento || nota ? 'conferir' : 'credito') : 'debito', titulo: `${rotulo}: fator r indica o Anexo ${devidoAnexo}`, tributo: 'Simples Nacional', valor: Math.abs(dif), achado: `Fator r de ${pct(r)} (folha ${brl(folha)} ÷ RBT12 ${brl(x.rbt12)}), declarado no Anexo ${c.anexo}.${nota}`, correcao: `Tributar a receita pelo Anexo ${devidoAnexo}.`, como: dif > 0 ? PGDAS : DEBITO, base: `LC nº 123/2006, art. 18, §§ 5º-J, 5º-K, 5º-M e 24; ${dif > 0 ? BASE_REST : 'art. 35.'}`, prova: 'Folha de 12 meses com encargos efetivamente recolhidos' });
+          const inicio = x.rbt12p != null && x.rbt12p !== x.rbt12;
+          const nota = inicio ? ' Empresa em início de atividade: conferir a regra própria de cálculo da razão [VERIFICAR FONTE OFICIAL].' : '';
+          const certo = calcular(devidoAnexo, rbt, a.receita, excluir);
+          if (anexo !== devidoAnexo && certo) {
+            porFator = true;
+            const dif = TRIB.reduce((s, n, j) => s + (ja.has(n) ? 0 : t[j] - certo.trib[j]), 0);
+            add({ ...base, tipo: inicio ? 'conferir' : dif > 0 ? (firme(dif) ? 'credito' : 'conferir') : 'debito', titulo: `${rotulo}: fator r indica o Anexo ${devidoAnexo}`, tributo: 'Simples Nacional', valor: Math.abs(dif), achado: `Fator r de ${pct(r)} (folha ${brl(folha)} ÷ RBT12 ${brl(x.rbt12)}), declarado no Anexo ${anexo}.${nota}`, correcao: `Tributar a receita pelo Anexo ${devidoAnexo}.`, como: dif > 0 ? PGDAS : DEBITO, base: `LC nº 123/2006, art. 18, §§ 5º-J, 5º-K, 5º-M e 24; ${dif > 0 ? BASE_REST : 'art. 35.'}`, prova: 'Folha de 12 meses com encargos efetivamente recolhidos' });
           }
         }
-      } else if (c.anexo === 'III' && c.sujeito === false && /^Nenhuma/i.test(x.folha || '')) {
+      }
+
+      const esp = calcular(anexo, rbt, a.receita, excluir);
+      if (!esp || esp.faixa === 6) add({ ...base, tipo: 'conferir', titulo: `${rotulo}: receita acima do sublimite`, achado: 'Na sexta faixa o ISS e o ICMS são apurados fora do DAS; o recálculo automático não foi aplicado.', correcao: 'Conferir manualmente.', como: 'Aplicar o Anexo correspondente e a legislação local.', base: 'LC nº 123/2006, arts. 19 e 20 e Anexos II a V.' });
+      else if (!c.beneficio && !porFator) {
+        const idx = TRIB.map((_, j) => j).filter((j) => !ja.has(TRIB[j]));
+        const dif = idx.reduce((s, j) => s + t[j] - esp.trib[j], 0);
+        if (Math.abs(dif) > TOL * 2) {
+          const quais = idx.filter((j) => Math.abs(t[j] - esp.trib[j]) > TOL).map((j) => `${TRIB[j]}: declarado ${brl(t[j])}, recalculado ${brl(esp.trib[j])}`).join('; ');
+          const regra = { 'III-T': 'art. 18, § 5º-E, e Anexos I e III', 'II-ISS': 'art. 18, § 4º, VI, e Anexos II e III' }[anexo] || `art. 18, §§ 1º-A e 4º, e Anexo ${anexo}`;
+          const nome = { 'III-T': 'III sem ISS e com ICMS do I', 'II-ISS': 'II sem ICMS e com ISS do III' }[anexo] || anexo;
+          add({ ...base, tipo: dif > 0 ? (firme(dif) ? 'credito' : 'conferir') : 'debito', titulo: `${rotulo}: valor do DAS diverge do recálculo`, tributo: 'Simples Nacional', valor: Math.abs(dif), achado: `Anexo ${nome}, ${esp.faixa}ª faixa, alíquota efetiva ${pct(esp.ae)}. ${quais}.`, correcao: 'Identificar a causa (RBT12, anexo, segregação, benefício) e ajustar.', como: dif > 0 ? PGDAS : DEBITO, base: `LC nº 123/2006, ${regra}; ${dif > 0 ? BASE_REST : 'art. 35.'}`, prova: 'Extrato e comprovante de arrecadação' });
+        }
+      }
+      if (!sujeito && anexo === 'III' && c.sujeito === false && /^Nenhuma/i.test(x.folha || '')) {
         const v = calcular('V', rbt, a.receita, excluir);
         add({ ...base, tipo: 'conferir', titulo: `${rotulo}: enquadramento no Anexo III sem fator r e sem folha`, valor: v ? Math.max(0, v.total - t.reduce((s, n) => s + n, 0)) : 0, tributo: 'Simples Nacional', achado: 'Se o serviço for dos que dependem do fator r, a tributação sem folha é pelo Anexo V; o valor indicado é a diferença hipotética a recolher.', correcao: 'Confirmar a atividade efetivamente prestada.', como: 'Confrontar CNAE, contrato social, notas e contratos com o art. 18, § 5º-B; se for o caso, marcar a empresa como sujeita ao fator r.', base: 'LC nº 123/2006, art. 18, §§ 5º-B, 5º-J e 5º-M.', prova: 'Contratos e notas' });
       }
-      if (c.anexo === 'IV') add({ ...base, tipo: 'conferir', titulo: `${rotulo}: contribuição patronal fora do DAS`, achado: 'Atividade do Anexo IV: a contribuição patronal é recolhida separadamente e pode haver retenção na nota.', correcao: 'Conferir DCTFWeb, retenções sofridas e eventual saldo a restituir ou compensar.', como: 'Confrontar retenções destacadas com as declarações previdenciárias.', base: 'LC nº 123/2006, art. 18, § 5º-C; Lei nº 8.212/1991, art. 31.', prova: 'DCTFWeb, EFD-Reinf e notas' });
+      if (anexo === 'IV') add({ ...base, tipo: 'conferir', titulo: `${rotulo}: contribuição patronal fora do DAS`, achado: 'Atividade do Anexo IV: a contribuição patronal é recolhida separadamente e pode haver retenção na nota.', correcao: 'Conferir DCTFWeb, retenções sofridas e eventual saldo a restituir ou compensar.', como: 'Confrontar retenções destacadas com as declarações previdenciárias.', base: 'LC nº 123/2006, art. 18, § 5º-C; Lei nº 8.212/1991, art. 31.', prova: 'DCTFWeb, EFD-Reinf e notas' });
     });
 
     /* Confronto com as NFS-e */
+    fase = 'notas';
     const servicos = x.ativ.filter((a) => classificar(a.desc).grupo === 'servico');
     const doMes = notas.filter((n) => n.prest.slice(0, 8) === cnpj && n.comp === comp);
     if (!servicos.length) continue;
@@ -311,6 +409,7 @@ function diagnosticar(e) {
   }
 
   /* Exame nota a nota */
+  fase = 'notas';
   for (const n of notas) {
     const cnpj = n.prest.slice(0, 8), x = porPa.get(cnpj + n.comp);
     if (e.cnpj && cnpj !== e.cnpj.slice(0, 8)) continue;
@@ -340,11 +439,12 @@ function diagnosticar(e) {
       add({ ...base, tipo: semIv ? 'credito' : 'conferir', titulo: `${item}: retenção previdenciária sofrida`, tributo: 'Contribuição previdenciária', ente: 'União', valor: n.retCP, achado: semIv ? 'Retenção sobre empresa sem receita do Anexo IV na competência.' : 'Retenção a compensar ou restituir conforme o enquadramento.', correcao: semIv ? 'Pedir a restituição e orientar o tomador a não reter.' : 'Vincular a retenção à declaração previdenciária.', como: 'Pedido eletrônico de restituição da retenção pelo PER/DCOMP, com nota e prova do recolhimento [VERIFICAR FONTE OFICIAL: IN RFB nº 2.055/2021].', base: 'STJ, Súmula 425; LC nº 123/2006, art. 18, § 5º-C; Lei nº 8.212/1991, art. 31; CTN, art. 168, I.' });
     }
     if (n.retIR + n.retCSLL > 0) add({ ...base, tipo: 'conferir', titulo: `${item}: retenção de IR ou contribuições na fonte`, tributo: 'IRRF, CSLL', ente: 'União', valor: n.retIR + n.retCSLL, achado: 'A nota indica retenção federal em empresa do Simples Nacional.', correcao: 'Confirmar a dispensa aplicável e pedir a devolução, se indevida.', como: 'Entregar ao tomador a declaração de optante e avaliar o PER/DCOMP.', base: 'IN RFB nº 765/2007 e IN SRF nº 459/2004, art. 3º [VERIFICAR FONTE OFICIAL].' });
-    for (const r of regras.filter((r) => r.tipo === 'observacao' && r.tributo === 'ISS' && r.item && casaItem(r, cod) && vigente(r, n.comp) && (!r.municipio || doc(r.municipio) === n.incid || doc(r.municipio) === n.munPrest))) add({ ...base, tipo: 'conferir', titulo: `${item}: regra municipal cadastrada`, tributo: 'ISS', ente: 'Município', achado: r.texto || 'Há regra municipal para o subitem.', correcao: 'Examinar os requisitos.', como: 'Aplicar a norma e ajustar nota e segregação.', base: r.norma });
+    for (const r of regras.filter((r) => r.tipo === 'observacao' && r.tributo === 'ISS' && (r.item || r.municipio || r.codigo) && casaItem(r, cod) && vigente(r, n.comp) && casaCodigo(r, n.incid, n.munPrest))) add({ ...base, tipo: 'conferir', titulo: `${item}: regra municipal cadastrada`, tributo: 'ISS', ente: 'Município', achado: `${r.texto || 'Há regra municipal cadastrada.'}${r.percentual != null ? ` Alíquota anotada: ${r.percentual}%.` : ''}`, correcao: 'Examinar os requisitos.', como: 'Aplicar a norma e ajustar nota e segregação.', base: r.norma });
   }
 
+  fase = 'difal';
   /* ICMS: diferencial de alíquotas e imunidades, por NF-e */
-  const empresa = (e.cnpj || '').slice(0, 8), grupos = new Map();
+  const empresa = (e.cnpj || '').slice(0, 8), grupos = new Map(), fora = new Map(), devolucoes = new Map();
   for (const d of e.nfe || []) {
     if (!empresa || d.tpNF !== '1' || d.amb === '2' || (d.status && !['100', '150'].includes(d.status)) || e.nfeCanceladas?.get?.(d.chave)) continue;
     const entrada = d.dest.slice(0, 8) === empresa && d.emit.slice(0, 8) !== empresa, saida = d.emit.slice(0, 8) === empresa;
@@ -354,13 +454,19 @@ function diagnosticar(e) {
       const livros = d.itens.filter((i) => /^490[1-4]/.test(i.ncm) && /^[56]1/.test(i.cfop)).reduce((s, i) => s + i.valor, 0);
       if (livros) add({ comp: d.comp, cnpj: empresa, tipo: 'conferir', titulo: 'Venda de livro, jornal ou periódico', tributo: 'ICMS', ente: 'Estado', achado: `Receita de ${brl(livros)} em posições 4901 a 4904: conferir se há imunidade e se foi segregada.`, correcao: 'Confirmar o enquadramento do produto e segregar a receita imune.', como: PGDAS, base: 'CF, art. 150, VI, "d"; aplicação no Simples Nacional [VERIFICAR FONTE OFICIAL].', prova: `NF-e ${d.chave}` });
     }
-    if (entrada && d.ufEmit && d.ufDest && d.ufEmit !== d.ufDest) for (const i of d.itens) {
-      if (!/^6(1|40)/.test(i.cfop) || /^640[134]/.test(i.cfop) || ['10', '30', '60', '70'].includes(i.cst) || ['201', '202', '203', '500'].includes(i.csosn) || !i.valor) continue;
-      const k = `${d.comp}|${d.ufDest}`, g = grupos.get(k) || { devido: 0, base: 0, semAliquota: new Set(), chaves: new Set(), presumida: false };
+    /* Devolução interestadual emitida pela própria empresa: não é abatida automaticamente. */
+    if (saida && d.fin === '4' && d.ufEmit !== d.ufDest) {
+      const k = `${d.comp}|${d.ufEmit}`; devolucoes.set(k, (devolucoes.get(k) || 0) + d.itens.reduce((s, i) => s + i.valor, 0));
+    }
+    if (entrada && d.fin !== '4' && d.ufEmit && d.ufDest && d.ufEmit !== d.ufDest) for (const i of d.itens) {
+      if (!i.valor) continue;
+      if (/^640[134]/.test(i.cfop) || ['10', '30', '60', '70'].includes(i.cst) || ['201', '202', '203', '500'].includes(i.csosn)) continue;
+      if (!aquisicao(i.cfop)) { const k = `${d.comp}|${d.ufDest}`, f = fora.get(k) || { v: 0, cfops: new Set(), chaves: new Set() }; f.v += i.valor; f.cfops.add(i.cfop); f.chaves.add(d.chave); fora.set(k, f); continue; }
+      const k = `${d.comp}|${d.ufDest}`, g = grupos.get(k) || { devido: 0, base: 0, ipi: 0, naoConferida: false, semAliquota: new Set(), chaves: new Set(), presumida: false };
       const inter = aliquotaInterestadual(i, d.ufEmit, d.ufDest);
-      const aplicaveis = regras.filter((r) => r.uf === d.ufDest && vigente(r, d.comp) && casaItem(r, i.ncm)).sort((a, b) => String(b.item || '').length - String(a.item || '').length);
+      const aplicaveis = regras.filter((r) => r.uf === d.ufDest && vigente(r, d.comp) && casaItem(r, i.ncm)).sort((a, b) => String(b.item || '').length - String(a.item || '').length || !!b.conferida - !!a.conferida || /^modal-/.test(a.id) - /^modal-/.test(b.id));
       const interna = aplicaveis.find((r) => r.tipo === 'aliquota_interna');
-      g.base += i.valor; g.chaves.add(d.chave); if (inter.origem !== 'destacada na nota') g.presumida = true;
+      g.base += i.valor; g.ipi += i.ipi || 0; g.chaves.add(d.chave); if (aplicaveis.some((r) => ['aliquota_interna', 'isencao_difal'].includes(r.tipo) && (r.tipo === 'isencao_difal' || r === interna) && !r.conferida)) g.naoConferida = true; if (inter.origem !== 'destacada na nota') g.presumida = true;
       if (!aplicaveis.some((r) => r.tipo === 'isencao_difal')) {
         if (!interna) g.semAliquota.add(i.ncm);
         else {
@@ -372,22 +478,29 @@ function diagnosticar(e) {
       grupos.set(k, g);
     }
   }
+  for (const [k, f] of fora) {
+    const [comp, uf] = k.split('|');
+    add({ comp, cnpj: empresa, tipo: 'conferir', titulo: `DIFAL ${uf}: entradas com CFOP fora do cálculo`, tributo: 'ICMS DIFAL', ente: uf, achado: `Itens com CFOP ${[...f.cfops].sort().join(', ')}, no total de ${brl(f.v)}, não entraram no cálculo (transferência, remessa, bonificação, combustível, serviço ou outra operação).`, correcao: 'Examinar a natureza de cada operação e calcular à parte o que for aquisição sujeita ao diferencial.', como: 'Confrontar a nota com o contrato e a escrituração.', base: 'LC nº 123/2006, art. 13, § 1º, XIII, "g" e "h".', prova: `${f.chaves.size} NF-e` });
+  }
   for (const [k, g] of grupos) {
     const [comp, uf] = k.split('|'), pago = e.difalPago?.[k], lei = regras.find((r) => r.tipo === 'lei_difal' && r.uf === uf && vigente(r, comp));
     const base = { comp, cnpj: empresa, tributo: 'ICMS DIFAL', ente: uf, prova: `${g.chaves.size} NF-e de entrada, guias de recolhimento` };
     const fund = `LC nº 123/2006, art. 13, § 1º, XIII, "g" e "h", e § 5º; STF, Temas 517 e 1284${lei ? '; ' + lei.norma : ''}`;
-    const ressalva = (g.presumida ? ' Parte das alíquotas interestaduais foi presumida (Resoluções do Senado nº 22/1989 e nº 13/2012) [VERIFICAR FONTE OFICIAL].' : '');
+    const devolvido = devolucoes.get(k) || 0;
+    const duvidas = [g.presumida && 'parte das alíquotas interestaduais foi presumida (Resoluções do Senado nº 22/1989 e nº 13/2012) [VERIFICAR FONTE OFICIAL]', g.naoConferida && 'há alíquota ou dispensa cadastrada e não conferida', g.ipi && `a base inclui IPI de ${brl(g.ipi)}, cuja inclusão depende da destinação da mercadoria [VERIFICAR FONTE OFICIAL]`, devolvido && `há devoluções de ${brl(devolvido)} não abatidas`].filter(Boolean);
+    const firme = !!lei?.conferida && !duvidas.length;
+    const ressalva = duvidas.length ? ` Ressalvas: ${duvidas.join('; ')}.` : '';
     if (!lei) add({ ...base, tipo: 'conferir', titulo: `DIFAL ${uf}: lei estadual não cadastrada`, achado: 'A cobrança do optante exige lei estadual em sentido estrito.', correcao: 'Localizar e cadastrar a lei estadual; se a exigência se apoiar somente em decreto, avaliar a restituição.', como: 'Pesquisar a lei da UF de destino e sua vigência; sem lei, avaliar medida administrativa ou judicial.', base: 'STF, Tema 1284 (a exigência depende de lei estadual em sentido estrito).' });
     if (g.semAliquota.size) add({ ...base, tipo: 'conferir', titulo: `DIFAL ${uf}: alíquota interna não cadastrada`, achado: `NCM sem alíquota interna: ${[...g.semAliquota].slice(0, 8).join(', ')}${g.semAliquota.size > 8 ? '…' : ''}.`, correcao: 'Cadastrar a alíquota interna vigente por UF e, se houver, por NCM.', como: 'Consultar a lei e o regulamento do ICMS da UF de destino.', base: fund });
     else if (pago == null) add({ ...base, tipo: 'conferir', titulo: `DIFAL ${uf}: informe o valor recolhido`, valor: g.devido, achado: `Diferencial calculado sobre ${brl(g.base)}: ${brl(g.devido)}.${ressalva}`, correcao: 'Informar o valor pago para a conciliação.', como: 'Somar as guias (DAS-e, GNRE ou guia estadual) da competência.', base: fund });
-    else if (Math.abs(pago - g.devido) > TOL) add({ ...base, tipo: pago > g.devido ? (lei?.conferida ? 'credito' : 'conferir') : 'debito', titulo: `DIFAL ${uf}: recolhido ${pago > g.devido ? 'a maior' : 'a menor'}`, valor: Math.abs(pago - g.devido), achado: `Calculado ${brl(g.devido)}; recolhido ${brl(pago)}.${ressalva}`, correcao: pago > g.devido ? 'Conferir antecipação, substituição tributária, redução de base e benefícios antes do pedido.' : 'Apurar o complemento.', como: pago > g.devido ? 'Requerer a restituição à Fazenda estadual, com notas, guias e memória de cálculo.' : 'Emitir guia complementar com acréscimos legais da UF.', base: `${fund}; ${pago > g.devido ? 'CTN, arts. 165, 166 e 168.' : 'legislação estadual.'}` });
+    else if (Math.abs(pago - g.devido) > TOL) add({ ...base, tipo: pago > g.devido ? (firme ? 'credito' : 'conferir') : g.naoConferida || devolvido ? 'conferir' : 'debito', titulo: `DIFAL ${uf}: recolhido ${pago > g.devido ? 'a maior' : 'a menor'}`, valor: Math.abs(pago - g.devido), achado: `Calculado ${brl(g.devido)}; recolhido ${brl(pago)}.${ressalva}`, correcao: pago > g.devido ? 'Conferir antecipação, substituição tributária, redução de base e benefícios antes do pedido.' : 'Apurar o complemento.', como: pago > g.devido ? 'Requerer a restituição à Fazenda estadual, com notas, guias e memória de cálculo.' : 'Emitir guia complementar com acréscimos legais da UF.', base: `${fund}; ${pago > g.devido ? 'CTN, arts. 165, 166 e 168.' : 'legislação estadual.'}` });
   }
 
   const ordem = { credito: 0, debito: 1, conferir: 2, sanear: 3, prescrito: 4 };
   return out.sort((a, b) => ordem[a.tipo] - ordem[b.tipo] || a.comp.localeCompare(b.comp) || b.valor - a.valor);
 }
 
-const Motor = { TRIB, calcular, classificar, lerXml, diagnosticar, folhaDoExtrato, aliquotaInterestadual, REGRAS_PADRAO };
+const Motor = { TRIB, consolidar, calcular, classificar, lerXml, diagnosticar, folhaDoExtrato, aliquotaInterestadual, REGRAS_PADRAO, CAPITAIS };
 if (typeof module !== 'undefined' && module.exports) module.exports = Motor;
 else raiz.Motor = Motor;
 })(typeof window !== 'undefined' ? window : globalThis);
