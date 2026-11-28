@@ -43,6 +43,9 @@ td.w{white-space:normal;min-width:220px}
 .tag{border-radius:12px;padding:1px 8px;font-size:12px}
 .t-ok{background:var(--ob);color:var(--ok)}.t-warn{background:var(--wb);color:var(--warn)}.t-bad{background:var(--bb);color:var(--bad)}
 .note{color:var(--mut);font-size:12.5px}
+#s7 select,#s7 input{max-width:100%}
+#s7 summary,#s7 details p{overflow-wrap:anywhere}
+#svcregras,#svcfator,#svcdifal{overflow-x:auto}
 .hide{display:none}
 progress{width:100%}
 </style>
@@ -51,7 +54,7 @@ progress{width:100%}
 <header>
 <h1>Recuperador de Créditos do Simples Nacional</h1>
 <p id="sub">Módulo 1: importação e saneamento dos documentos fiscais</p>
-<div class="mods" id="mods"><button data-m="1" class="on">1 · Documentos</button><button data-m="2">2 · PGDAS-D e DAS</button><button data-m="3">3 · PIS/Cofins monofásico</button><button data-m="4">4 · ICMS-ST, ISS e exportação</button><button data-m="5">5 · Selic</button><button data-m="6">6 · Relatórios e pedido</button></div>
+<div class="mods" id="mods"><button data-m="1" class="on">1 · Documentos</button><button data-m="2">2 · PGDAS-D e DAS</button><button data-m="3">3 · PIS/Cofins monofásico</button><button data-m="4">4 · ICMS-ST, ISS e exportação</button><button data-m="5">5 · Selic</button><button data-m="6">6 · Relatórios e pedido</button><button data-m="7">7 · Serviços, DIFAL e diagnóstico</button></div>
 </header>
 <main>
 <div id="fict" class="fict hide">DADOS FICTÍCIOS: declarações e pagamentos simulados, sem valor probatório. Não utilize para pedido de restituição ou compensação.</div>
@@ -159,7 +162,44 @@ progress{width:100%}
 <button id="rhtml">Baixar relatório (HTML)</button><button class="sec" id="rcsv">Baixar memória (CSV)</button><div class="note" id="msg6"></div></div>
 <div class="card" id="v6"></div>
 </section>
+<section id="s7" class="hide">
+<div class="card"><b>Documentos de serviços e de entradas</b>
+<p class="note">Importe as NFS-e (padrão nacional ou ABRASF) e as NF-e em XML ou ZIP. Os extratos do PGDAS-D vêm do Módulo 2. Tudo é lido neste navegador.</p>
+<label class="btn">Selecionar XML ou ZIP<input id="svcfiles" type="file" multiple accept=".xml,.zip" hidden></label>
+<button class="sec" id="svcdemo">Exemplo fictício de serviços</button>
+<p>CNPJ básico analisado: <input id="svccnpj" maxlength="18" aria-label="CNPJ analisado" size="16"></p>
+<div class="note" id="svcstatus" aria-live="polite"></div></div>
+<div class="card"><b>Fator r</b><p class="note">Folha dos 12 meses anteriores, com encargos e pró-labore (LC nº 123/2006, art. 18, § 24). Em branco, usa o que constar do extrato.</p><div id="svcfator"></div></div>
+<div class="card"><b>DIFAL recolhido nas entradas</b><p class="note">Informe o principal pago por competência e UF de destino.</p><div id="svcdifal"></div></div>
+<div class="card"><b>Regras estaduais e municipais</b>
+<p class="note">Alíquotas internas, lei do DIFAL, isenções, reduções, imunidades e tratamentos diferenciados. A ferramenta não traz as normas de todos os entes: cadastre-as com a fonte. Resultado de regra não conferida fica como "conferir".</p>
+<div id="svcregras"></div>
+<details><summary>Cadastrar regra</summary><form id="regraform">
+<p><label>Tipo <select name="tipo"><option value="aliquota_interna">Alíquota interna do ICMS</option><option value="lei_difal">Lei estadual do DIFAL</option><option value="isencao_difal">Dispensa de DIFAL</option><option value="isencao">Isenção</option><option value="reducao">Redução</option><option value="observacao">Imunidade ou tratamento diferenciado</option></select></label>
+<label>Tributo <select name="tributo"><option>ICMS</option><option>ISS</option></select></label>
+<label>UF <input name="uf" size="2" maxlength="2" required></label>
+<label>Município (nome como no extrato ou código IBGE) <input name="municipio" size="16"></label></p>
+<p><label>NCM ou subitem do serviço (prefixo) <input name="item" size="10"></label>
+<label>Percentual (alíquota ou redução) <input name="percentual" size="6" inputmode="decimal"></label>
+<label><input type="checkbox" name="baseDupla"> base dupla</label></p>
+<p><label>RBT12 de <input name="rbtMin" size="10" inputmode="decimal"></label> <label>até <input name="rbtMax" size="10" inputmode="decimal"></label>
+<label>Anexos (ex.: III,V) <input name="anexos" size="8"></label></p>
+<p><label>Vigência de <input type="month" name="inicio" required></label> <label>até <input type="month" name="fim"></label></p>
+<p><label>Norma (lei, artigo) <input name="norma" size="44" required></label> <label>Endereço da fonte <input name="fonte" size="30"></label></p>
+<p><label>Texto da orientação <input name="texto" size="60"></label></p>
+<p><label><input type="checkbox" name="conferida"> Conferi o texto vigente em fonte oficial</label></p>
+<button>Salvar regra</button></form></details>
+<p><button class="sec" id="regexp">Exportar regras</button> <label class="btn">Importar regras<input id="regimp" type="file" accept=".json" hidden></label></p>
+<div class="note" id="regmsg"></div></div>
+<div class="card"><b>Diagnóstico</b>
+<p class="note">Cada apontamento é hipótese a conferir. Os valores podem se sobrepor entre si e com os Módulos 3, 4 e 6: não os some. Prazo prescricional estimado pelo vencimento do dia 20.</p>
+<div class="kpis" id="svckpi"></div>
+<p><label>Mostrar <select id="svcfiltro"><option value="">Todos</option><option value="credito">Créditos prováveis</option><option value="debito">Riscos de débito</option><option value="conferir">A conferir</option><option value="sanear">Documentos a sanear</option><option value="prescrito">Prazo esgotado</option></select></label>
+<button id="svchtml">Baixar parecer de inconsistências (HTML)</button> <button class="sec" id="svccsv">Baixar CSV</button></p>
+<div class="note" id="svcmsg"></div><div id="svcdiag"></div></div>
+</section>
 </main>
+<script src="motor.js"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
@@ -171,7 +211,7 @@ const fcomp=c=>c.slice(5)+'/'+c.slice(0,4);
 const fdate=d=>d.toLocaleDateString('pt-BR');
 
 let docs=new Map(),cancels=new Map(),inuts=[],fileIssues=[],stats={files:0,dup:0},client='',result=null,tab='comp',pays={};
-function clearAll(){if(typeof overSt!=='undefined'){overSt={};issIn={};}docs=new Map();cancels=new Map();inuts=[];fileIssues=[];stats={files:0,dup:0};client='';result=null;pays={};decl={};over={};isFict=false;isDemo=false;}
+function clearAll(){if(typeof svcLimpar==='function')svcLimpar();if(typeof overSt!=='undefined'){overSt={};issIn={};}docs=new Map();cancels=new Map();inuts=[];fileIssues=[];stats={files:0,dup:0};client='';result=null;pays={};decl={};over={};isFict=false;isDemo=false;}
 
 /* ---------- leitura ---------- */
 const all=(el,n)=>el?el.getElementsByTagNameNS('*',n):[];
@@ -183,6 +223,7 @@ const kt=(el,n)=>kid(el,n)?.textContent.trim()||'';
 function parseXml(text,name){
   const x=new DOMParser().parseFromString(text.replace(/^﻿/,'').trim(),'application/xml');
   if(x.getElementsByTagName('parsererror').length){fileIssues.push([name,'XML inválido ou corrompido']);return;}
+  if(svcLer(text,name))return;
   const inf=all(x,'infNFe');
   if(inf.length){for(const n of inf)parseNote(x,n,name);return;}
   const evs=all(x,'infEvento');
@@ -555,9 +596,9 @@ function render3(){
   $('#v3n').innerHTML=table([['NCM'],['Exemplo'],['Vendas','n'],['Regra'],['Fundamento'],['Decisão']],
     [...m].sort((a,b)=>b[1].v-a[1].v).map(([n,o])=>{const [r,why]=ruleNcm(n);return`<tr><td>${esc(n)}</td><td class="w">${esc(o.d)}</td><td class="n">${brl(o.v)}</td><td><span class="tag ${r==='mono'?'t-ok':r==='revisar'?'t-warn':''}">${L[r]}</span></td><td class="w">${why}</td><td><select data-n="${esc(n)}" aria-label="Decisão NCM ${esc(n)}"><option value="">Seguir regra</option><option value="mono" ${over[n]==='mono'?'selected':''}>Segregar</option><option value="nao" ${over[n]==='nao'?'selected':''}>Não segregar</option></select></td></tr>`}).join(''));
 }
-function refresh(){$('#fict').classList.toggle('hide',!isFict);if(stage===2)render2();if(stage===3)render3();if(stage===4)render4();if(stage===5)render5();if(stage===6)render6();}
-const SUBS=['importação e saneamento dos documentos fiscais','PGDAS-D e DAS: declarações e conciliação','PIS/Cofins monofásico','ICMS-ST, ISS e exportação','atualização pela Selic','relatórios e roteiro do pedido'];
-function go(m){stage=m;[1,2,3,4,5,6].forEach(i=>$('#s'+i).classList.toggle('hide',i!==m));document.querySelectorAll('#mods button').forEach(b=>b.classList.toggle('on',+b.dataset.m===m));$('#sub').textContent=`Módulo ${m}: ${SUBS[m-1]}`;refresh();}
+function refresh(){$('#fict').classList.toggle('hide',!isFict);if(stage===2)render2();if(stage===3)render3();if(stage===4)render4();if(stage===5)render5();if(stage===6)render6();if(stage===7)render7();}
+const SUBS=['importação e saneamento dos documentos fiscais','PGDAS-D e DAS: declarações e conciliação','PIS/Cofins monofásico','ICMS-ST, ISS e exportação','atualização pela Selic','relatórios e roteiro do pedido','serviços, DIFAL, regras locais e diagnóstico'];
+function go(m){stage=m;[1,2,3,4,5,6,7].forEach(i=>$('#s'+i).classList.toggle('hide',i!==m));document.querySelectorAll('#mods button').forEach(b=>b.classList.toggle('on',+b.dataset.m===m));$('#sub').textContent=`Módulo ${m}: ${SUBS[m-1]}`;refresh();}
 function fillFict(){
   if(!result?.list.length){$('#msg2').textContent='Carregue os documentos no Módulo 1.';return;}
   decl={};pays={};isFict=true;
@@ -649,7 +690,7 @@ function parsePgdas(text){
   const venc=g(/Data limite para acolhimento:\s*(\d{2}\/\d{2}\/\d{4})/);
   return{tipo:'extrato',cnpj,empresa:g(/Nome Empresarial:\s*([^\n]+)/),pa,apuracao,apurado:g(/Apurado em (\d{2}\/\d{2}\/\d{4} [\d:]+)/),gerado:g(/Gerado em (\d{2}\/\d{2}\/\d{4})/),
     retificadora:/Apuração Retificadora/i.test(text),rpa,rbt12,rbt12p,hist,folha,fator,ativ,total:tot?tot.trim().split(/\s+/).map(money):null,das:dasl,venc,
-    semPagamento:/Não foi reconhecido pagamento/i.test(text)};
+    semPagamento:/Não foi reconhecido pagamento/i.test(text),municipio:g(/Município:\s*([^\n]+?)\s+UF:/)?.trim()||'',uf:g(/Município:[^\n]*?UF:\s*([A-Z]{2})/)||'',impedido:/Impedido de recolher ICMS\/ISS no DAS:\s*Sim/i.test(text)};
 }
 const REP3=[[4,3.5,12.82,2.78,43.4,0,0,33.5],[4,3.5,14.05,3.05,43.4,0,0,32],[4,3.5,13.64,2.96,43.4,0,0,32.5],[4,3.5,13.64,2.96,43.4,0,0,32.5]];
 const AL3=[[18000000,.06,0],[36000000,.112,936000],[72000000,.135,1764000],[180000000,.16,3564000]];
@@ -742,7 +783,7 @@ $('#pdfin').onchange=async ev=>{
   const n=aplica();if(n)msgs.push(`${n} competência(s) preenchida(s) na tabela do Anexo I; confira a parcela monofásica e o pagamento.`);
   $('#msgpdf').textContent=msgs.join(' ');renderPdf();refresh();
 };
-$('#pdfclear').onclick=()=>{issIn={};extr.clear();recs.clear();$('#msgpdf').textContent='';renderPdf();};
+$('#pdfclear').onclick=()=>{issIn={};extr.clear();recs.clear();$('#msgpdf').textContent='';renderPdf();refresh();};
 
 
 /* ========== Módulo 4 ========== */
@@ -901,6 +942,77 @@ $('#s4').addEventListener('change',e=>{
   else return;
   setTimeout(()=>{const t=document.activeElement?.dataset||{};const sel=t.d?`[data-d="${t.d}"][data-k="${t.k}"]`:t.iss?`[data-iss="${t.iss}"][data-k="${t.k}"]`:t.st!==undefined?`[data-st="${t.st}"]`:null;render4();if(sel)$('#s4 '+sel)?.focus();});
 });
+
+/* ---------- módulo 7: serviços, DIFAL, regras locais e diagnóstico ---------- */
+const svc={nfse:new Map(),nfe:new Map(),canc:new Set(),folha:{},sujeito:{},difal:{},achados:[]};
+const guardar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
+let regras=(()=>{try{const r=JSON.parse(localStorage.getItem('rs-regras'));if(Array.isArray(r))return r;}catch{}return Motor.REGRAS_PADRAO.map(r=>({...r}));})();
+function svcLimpar(){if(typeof extr!=='undefined')for(const[k,v]of extr)if(v.apuracao==='ficticio')extr.delete(k);svc.nfse.clear();svc.nfe.clear();svc.canc.clear();svc.folha={};svc.sujeito={};svc.difal={};svc.achados=[];const c=document.querySelector('#svccnpj');if(c)c.value='';}
+/* Guarda o que interessa ao módulo 7. Retorna true quando o XML não pertence ao módulo 1. */
+function svcLer(text,name){
+  let lista;try{lista=Motor.lerXml(text);}catch(err){fileIssues.push([name,'Módulo 7: '+err.message]);return false;}
+  for(const d of lista){
+    if(d.tipo==='nfse')svc.nfse.set(d.chave||name,d);
+    else if(d.tipo==='nfse-cancelamento')svc.canc.add(d.chave);
+    else if(d.tipo==='nfe')svc.nfe.set(d.chave,d);
+  }
+  return lista.some(d=>d.tipo!=='nfe');
+}
+const svcCnpj=()=>{const v=norm($('#svccnpj').value).slice(0,8);if(v.length===8)return v;
+  return client||[...extr.values()][0]?.cnpj.slice(0,8)||[...svc.nfse.values()][0]?.prest.slice(0,8)||'';};
+const TIPOS={credito:['Crédito provável','t-ok'],debito:['Risco de débito','t-bad'],conferir:['Conferir','t-warn'],sanear:['Sanear documentos','t-warn'],prescrito:['Prazo esgotado','t-bad']};
+function svcDiag(){
+  const cnpj=svcCnpj();
+  return Motor.diagnosticar({cnpj,extratos:[...extr.values()].filter(e=>!cnpj||e.cnpj.startsWith(cnpj)),recibos:recs,nfse:[...svc.nfse.values()],nfseCanceladas:svc.canc,
+    nfe:[...svc.nfe.values()],nfeCanceladas:cancels,folha:svc.folha,sujeitoFatorR:svc.sujeito,difalPago:svc.difal,regras});
+}
+const campoValor=(attr,k,v,rot)=>`<input class="money" inputmode="decimal" ${attr}="${esc(k)}" aria-label="${esc(rot)}" value="${v==null?'':num(v)}">`;
+function render7(){
+  const cnpj=svcCnpj();if(document.activeElement!==$('#svccnpj'))$('#svccnpj').value=cnpj;
+  const ex=[...extr.values()].filter(e=>!cnpj||e.cnpj.startsWith(cnpj)).sort((a,b)=>ymd('01/'+a.pa).localeCompare(ymd('01/'+b.pa)));
+  $('#svcstatus').textContent=`${ex.length} extrato(s) do PGDAS-D · ${svc.nfse.size} NFS-e · ${svc.canc.size} cancelamento(s) de NFS-e · ${svc.nfe.size} NF-e`;
+  $('#svcfator').innerHTML=ex.length?`<p><label><input type="checkbox" id="svcsuj" ${svc.sujeito[cnpj]?'checked':''}> A atividade da empresa depende do fator r (confirmar no art. 18, §§ 5º-J e 5º-M)</label></p>`+table([['Competência'],['RBT12','n'],['Folha 12 meses']],
+    ex.map(e=>{const c=e.pa.slice(3)+'-'+e.pa.slice(0,2),k=e.cnpj.slice(0,8)+c;return`<tr><td>${e.pa}</td><td class="n">${e.rbt12==null?'-':brl(e.rbt12)}</td><td>${campoValor('data-folha',k,svc.folha[k],'Folha '+e.pa)}</td></tr>`}).join('')):'<p class="note">Importe os extratos no Módulo 2.</p>';
+  const ent=new Set();for(const d of svc.nfe.values())if(d.dest.slice(0,8)===cnpj&&d.emit.slice(0,8)!==cnpj&&d.ufEmit&&d.ufEmit!==d.ufDest)ent.add(d.comp+'|'+d.ufDest);
+  $('#svcdifal').innerHTML=ent.size?table([['Competência'],['UF'],['Principal recolhido']],[...ent].sort().map(k=>{const[c,u]=k.split('|');return`<tr><td>${fcomp(c)}</td><td>${esc(u)}</td><td>${campoValor('data-difal',k,svc.difal[k],'DIFAL '+k)}</td></tr>`}).join('')):'<p class="note">Sem NF-e de entrada interestadual para o CNPJ analisado.</p>';
+  $('#svcregras').innerHTML=regras.length?table([['Tipo'],['Local'],['Item'],['%','n'],['Vigência'],['Norma'],['Situação'],['']],
+    regras.map((r,i)=>`<tr><td>${esc(r.tipo.replace('_',' ')+' · '+r.tributo)}</td><td>${esc([r.uf,r.municipio].filter(Boolean).join(' / '))}</td><td>${esc(r.item||'-')}</td><td class="n">${r.percentual??'-'}</td><td>${esc((r.inicio||'')+' a '+(r.fim||'atual'))}</td><td class="w">${esc(r.norma)}${/^https:\/\//.test(r.fonte||'')?` <a href="${esc(r.fonte)}" target="_blank" rel="noopener noreferrer">fonte</a>`:''}</td><td><label><input type="checkbox" data-conf="${i}" ${r.conferida?'checked':''}> conferida</label></td><td><button class="sec" data-del="${i}">Excluir</button></td></tr>`).join('')):'<p class="note">Nenhuma regra cadastrada.</p>';
+  svc.achados=svcDiag();
+  const cont=t=>svc.achados.filter(a=>a.tipo===t),soma=t=>cont(t).reduce((s,a)=>s+a.valor,0);
+  $('#svckpi').innerHTML=[['Créditos prováveis (indicativo)',`${cont('credito').length} · ${brl(soma('credito'))}`],['Riscos de débito',String(cont('debito').length)],['A conferir',String(cont('conferir').length)],['Documentos a sanear',String(cont('sanear').length)]].map(([l,v])=>`<div class="kpi"><small>${l}</small><b>${v}</b></div>`).join('');
+  const f=$('#svcfiltro').value,lista=svc.achados.filter(a=>!f||a.tipo===f);
+  $('#svcdiag').innerHTML=lista.length?lista.slice(0,300).map(a=>`<details style="border-top:1px solid var(--line);padding:8px 0"><summary><span class="tag ${TIPOS[a.tipo][1]}">${TIPOS[a.tipo][0]}</span> ${a.comp?fcomp(a.comp)+' · ':''}<b>${esc(a.titulo)}</b>${a.valor?' · '+brl(a.valor):''}</summary>${achadoHtml(a)}</details>`).join('')+(lista.length>300?`<p class="note">Exibidos 300 de ${lista.length}; o arquivo baixado traz todos.</p>`:''):'<p class="note">Sem apontamentos para os documentos e filtros atuais. Isso não significa inexistência de crédito.</p>';
+}
+function achadoHtml(a){return [['Inconsistência',a.achado],['Correção',a.correcao],['Como fazer',a.como],['Base legal',a.base],['Prova',a.prova],['Tributo e ente',[a.tributo,a.ente].filter(Boolean).join(' · ')],['Limite estimado para pedir',a.limite&&['credito','conferir','prescrito'].includes(a.tipo)?a.limite.split('-').reverse().join('/'):'']].filter(x=>x[1]).map(([l,v])=>`<p><b>${l}:</b> ${esc(v)}</p>`).join('');}
+$('#s7').addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='svcfiles'){load([...t.files]).then(render7);t.value='';return;}
+  if(t.id==='regimp'){t.files[0]?.text().then(s=>{const r=JSON.parse(s);if(!Array.isArray(r)||r.some(x=>!x||typeof x.tipo!=='string'||typeof x.tributo!=='string'||typeof x.norma!=='string'))throw 0;regras=r.map(x=>({...x,percentual:x.percentual==null?null:+x.percentual,anexos:Array.isArray(x.anexos)?x.anexos:[],conferida:false}));guardar('rs-regras',regras);$('#regmsg').textContent=`${r.length} regra(s) importada(s), marcadas como não conferidas.`;render7();}).catch(()=>{$('#regmsg').textContent='Arquivo de regras inválido.';});t.value='';return;}
+  if(t.closest('#regraform'))return;
+  if(t.dataset.folha!==undefined){const v=money(t.value);if(v==null)delete svc.folha[t.dataset.folha];else svc.folha[t.dataset.folha]=v;}
+  else if(t.dataset.difal!==undefined){const v=money(t.value);if(v==null)delete svc.difal[t.dataset.difal];else svc.difal[t.dataset.difal]=v;}
+  else if(t.id==='svcsuj')svc.sujeito[svcCnpj()]=t.checked;
+  else if(t.dataset.conf!==undefined){regras[t.dataset.conf].conferida=t.checked;guardar('rs-regras',regras);}
+  else if(t.id!=='svcfiltro'&&t.id!=='svccnpj')return;
+  setTimeout(render7);
+});
+$('#svcregras').onclick=e=>{const i=e.target.dataset.del;if(i!==undefined){regras.splice(+i,1);guardar('rs-regras',regras);render7();}};
+$('#regraform').onsubmit=e=>{e.preventDefault();
+  const f=Object.fromEntries(new FormData(e.target)),dec=s=>{const v=String(s||'').trim().replace(',','.');return v===''?null:Number(v);};
+  const p=dec(f.percentual);
+  if(['aliquota_interna','reducao'].includes(f.tipo)&&!(p>0&&p<=100)){$('#regmsg').textContent='Informe o percentual entre 0 e 100.';return;}
+  regras.push({id:'u'+Date.now(),tipo:f.tipo,tributo:f.tributo,uf:norm(f.uf),municipio:f.municipio.trim(),item:norm(f.item),percentual:f.tipo==='isencao'?100:p,baseDupla:!!f.baseDupla,rbtMin:money(f.rbtMin)||0,rbtMax:money(f.rbtMax)||0,
+    anexos:f.anexos.toUpperCase().split(/[,; ]+/).filter(Boolean),inicio:f.inicio,fim:f.fim,norma:f.norma.trim(),fonte:f.fonte.trim(),texto:f.texto.trim(),conferida:!!f.conferida});
+  guardar('rs-regras',regras);e.target.reset();$('#regmsg').textContent='Regra salva neste navegador. Exporte para guardar cópia.';render7();};
+$('#regexp').onclick=()=>save('regras-locais.json',JSON.stringify(regras,null,1),'#regmsg');
+$('#svccsv').onclick=()=>save('inconsistencias.csv',csv([['Tipo','Competencia','Titulo','Tributo','Ente','Valor','Inconsistencia','Correcao','Como fazer','Base legal','Prova','Limite estimado'],...svcDiag().map(a=>[TIPOS[a.tipo][0],a.comp?fcomp(a.comp):'',a.titulo,a.tributo,a.ente,num(a.valor),a.achado,a.correcao,a.como,a.base,a.prova,a.limite])]),'#svcmsg');
+$('#svchtml').onclick=()=>{const l=svcDiag();save(isFict?'inconsistencias-FICTICIO.html':'parecer-inconsistencias.html',`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Inconsistências apuradas</title><body style="font:14px/1.5 sans-serif;max-width:820px;margin:24px auto;padding:0 16px"><h1>Inconsistências apuradas</h1>${isFict?'<p><b>DADOS FICTÍCIOS, SEM VALOR PROBATÓRIO.</b></p>':''}<p>CNPJ básico ${esc(svcCnpj())} · emitido em ${new Date().toLocaleDateString('pt-BR')}</p><p><b>Minuta de trabalho.</b> Os apontamentos são hipóteses sujeitas a conferência documental e das normas vigentes. Valores podem se sobrepor e não devem ser somados.</p>${Object.entries(TIPOS).map(([k,[n]])=>{const g=l.filter(a=>a.tipo===k);return g.length?`<h2>${n} (${g.length})</h2>`+g.map(a=>`<h3>${a.comp?fcomp(a.comp)+' · ':''}${esc(a.titulo)}${a.valor?' · '+brl(a.valor):''}</h3>${achadoHtml(a)}`).join(''):'';}).join('')}</body></html>`,'#svcmsg');};
+$('#svcdemo').onclick=()=>{if(busy)return;clearAll();extr.clear();recs.clear();$('#app').classList.add('hide');
+  const atv='Prestação de Serviços, exceto para o exterior - Sujeitos ao fator “r”, sem retenção/substituição tributária de ISS, com ISS devido ao próprio Município do estabelecimento - Anexo V';
+  const t=Motor.calcular('V',20000000,2000000).trib;
+  extr.set('11222333'+'09/2026',{tipo:'extrato',cnpj:'11222333',empresa:'EMPRESA FICTÍCIA DE SERVIÇOS',pa:'09/2026',apuracao:'ficticio',rpa:2000000,rbt12:20000000,rbt12p:null,hist:{},folha:'Nenhuma',ativ:[{desc:atv,receita:2000000,trib:t}],total:[...t,t.reduce((a,b)=>a+b)],semPagamento:false,uf:'PR',municipio:'CURITIBA',impedido:false});
+  svcLer('<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe Id="NFSFICTICIA1"><nNFSe>1</nNFSe><cLocIncid>4106902</cLocIncid><DPS><infDPS><dCompet>2026-09-15</dCompet><cLocEmi>4106902</cLocEmi><prest><CNPJ>11222333000181</CNPJ></prest><serv><cServ><cTribNac>170101</cTribNac></cServ></serv><valores><vServPrest><vServ>20000.00</vServ></vServPrest><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>2</tpRetISSQN><pAliq>5.00</pAliq></tribMun><tribFed><vRetCP>2200.00</vRetCP></tribFed></trib></valores></infDPS></DPS></infNFSe></NFSe>','exemplo');
+  svc.folha['112223332026-09']=6000000;isFict=true;isDemo=true;$('#svccnpj').value='11222333';renderPdf();refresh();};
 
 /* ---------- eventos ---------- */
 $('#files').onchange=e=>{load([...e.target.files]);e.target.value='';};

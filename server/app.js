@@ -9,6 +9,7 @@ import { criarAutenticacao } from './lib/auth.js';
 import { paginaLogin, paginaTroca, paginaConcluir } from './lib/paginas.js';
 
 const PAGINA = new URL('../public/index.html', import.meta.url);
+const MOTOR = new URL('../public/motor.js', import.meta.url);
 const LOCAIS = new Set(['127.0.0.1', 'localhost', '::1']);
 const CABECALHOS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
@@ -117,6 +118,8 @@ export function criarServidor(cfg, { requisitar } = {}) {
             : responder(503, paginaLogin('Acesso ainda não configurado. Defina APP_LOGIN e APP_SENHA no servidor.', false), HTML);
         }
         let html = fs.readFileSync(PAGINA, 'utf8').replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta name="rs-servidor" content="${cfg.livre ? 'livre' : comLogin ? 'sessao' : 'senha'}">`);
+        const motor = fs.readFileSync(MOTOR, 'utf8');
+        html = html.replace('<script src="motor.js"></script>', () => `<script>\n${motor}</script>`);
         if (comLogin) html = html.replace('<header>', '<header>\n<form method="post" action="/sair" style="float:right;margin:0"><button class="sec">Sair</button></form>');
         return responder(200, html, HTML);
       }

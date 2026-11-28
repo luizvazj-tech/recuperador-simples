@@ -66,3 +66,17 @@ O servidor escuta apenas em `127.0.0.1`, exige senha em todas as rotas `/api`, n
 **Este repositório não deve receber certificados, senhas, arquivo `.env` nem documentos de clientes.** O `.gitignore` reduz o risco, mas não substitui a conferência antes de cada envio. O tratamento de dados de terceiros observa a Lei nº 13.709/2018, e a consulta com certificado pressupõe autorização do titular.
 
 A leitura de PDF carrega a biblioteca pdf.js a partir de `cdnjs.cloudflare.com`.
+
+## Módulo 7: serviços, DIFAL e diagnóstico
+
+Cruza extratos do PGDAS-D, NFS-e (padrão nacional e ABRASF) e NF-e. Cada apontamento traz inconsistência, correção, procedimento, base legal e prova, classificado como crédito provável, risco de débito, a conferir, sanear ou prazo esgotado.
+
+| Alcance | Situação |
+|---|---|
+| Recálculo dos Anexos III, IV e V, 1ª a 5ª faixas | Coberto, até 12/2026 |
+| Fator r, ISS retido, exportação, local do ISS, retenção previdenciária | Coberto, sujeito a conferência |
+| DIFAL nas entradas e destacado em vendas a não contribuinte | Depende das alíquotas e leis cadastradas |
+| Isenções, reduções, imunidades e regras municipais | Cadastro do usuário; pré-carregada só a isenção de ICMS do Paraná, não marcada como conferida |
+| 6ª faixa, competências de 2027 em diante | Não recalculado |
+
+A lógica está em `public/motor.js`; os testes, em `test/motor.test.js`. Não foi validado com NFS-e, NF-e de DIFAL ou extratos com fator r reais.
