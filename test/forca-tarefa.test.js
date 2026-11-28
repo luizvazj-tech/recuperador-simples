@@ -97,3 +97,27 @@ test('Anotação municipal aparece pelo nome no extrato e pelo código na NFS-e,
   const n = { tipo: 'nfse', chave: '1', numero: '1', comp: '2026-09', prest: '11222333000181', valor: 100, codigo: '170101', incid: '4125506', munPrest: '4125506', retido: false, aliquota: null, situacaoIss: 'tributavel', retCP: 0, retIR: 0, retCSLL: 0 };
   assert.match(rodar({ nfse: [n], regras: [r] }).find((a) => /regra municipal/.test(a.titulo)).achado, /Alíquota anotada: 3%/);
 });
+
+test('PR: isenção do Simples cita o art. 2º e a alíquota modal aponta a fonte oficial', () => {
+  const r = M.REGRAS_PADRAO.find((x) => x.id === 'pr-isencao-icms');
+  assert.match(r.norma, /15\.562\/2007, art\. 2º/);
+  const pr = M.REGRAS_PADRAO.find((x) => x.id === 'modal-PR');
+  assert.deepEqual([pr.percentual, pr.conferida, /sefanet/.test(pr.fonte)], [19.5, false, true]);
+});
+test('ST excluída no PR: só segmento 21, emitente do PR e a partir de 03/2026', () => {
+  assert.ok(M.exclusaoSt('41', '2105300', '2026-03'));
+  assert.ok(M.exclusaoSt('41', '21.001.00', '2026-09'));
+  for (const a of [['41', '2105300', '2026-02'], ['35', '2105300', '2026-09'], ['41', '1704600', '2026-09'], ['41', '', '2026-09'], ['41', '21', '2026-09']]) assert.equal(M.exclusaoSt(...a), null);
+});
+test('regras guardadas: atualiza a pré-carregada, preserva a do usuário e a excluída', () => {
+  const velha = { ...M.REGRAS_PADRAO[0], norma: 'Lei do Paraná nº 15.562/2007, art. 3º', conferida: true };
+  const minha = { id: 'u1', tipo: 'observacao', tributo: 'ISS', norma: 'x' };
+  const editada = { ...M.REGRAS_PADRAO.find((x) => x.id === 'modal-SP'), percentual: 12 };
+  const l = M.mesclarRegras([velha, minha, editada], ['modal-AC']);
+  const a = l.find((x) => x.id === velha.id);
+  assert.deepEqual([/art\. 2º/.test(a.norma), a.conferida], [true, false]);
+  assert.equal(l.find((x) => x.id === 'u1'), minha);
+  assert.equal(l.find((x) => x.id === 'modal-SP').percentual, 12);
+  assert.equal(l.some((x) => x.id === 'modal-AC'), false);
+  assert.equal(l.length, new Set(l.map((x) => x.id)).size);
+});

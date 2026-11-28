@@ -147,7 +147,7 @@ progress{width:100%}
 <div class="card"><b>Prova da substituição tributária por NCM</b><div id="v4n"></div><button class="sec" id="x4p">Baixar prova por nota (CSV)</button><div class="note" id="msg4"></div></div>
 <div class="card"><b>Prova da exportação</b><p class="note">Indique, por competência, a DU-E, o contrato ou o comprovante de ingresso de divisas. A indicação não dispensa a conferência do documento.</p><div id="v4e"></div></div>
 <div class="card"><b>ISS retido e não segregado (extratos do Anexo III)</b><div id="v4i"></div></div>
-<div class="card note"><b>Critérios do Módulo 4.</b> LC nº 123/2006, art. 18, § 4º-A, I, II e IV, e §§ 12 a 14. A prova do ICMS-ST exige venda com CFOP 5405/6404, CSOSN 500 ou CST 60 e aquisição do mesmo NCM com indicação de substituição; nesse caso somam-se apenas os itens assim codificados. Os códigos não substituem a conferência da legislação do Estado e do período. A exportação é indicativa: o cálculo não separa a RBT12 dos mercados interno e externo (art. 18, § 15). O ISS depende de prova documental da retenção.</div>
+<div class="card note"><b>Critérios do Módulo 4.</b> No Paraná, desde 03/2026, venda indicada com ST de item do segmento 21 do CEST deixa a linha de ICMS-ST em conferência (Decretos nº 12.828/2026 e nº 12.924/2026); sem CEST na nota não há alerta, e as demais exclusões não são tratadas. LC nº 123/2006, art. 18, § 4º-A, I, II e IV, e §§ 12 a 14. A prova do ICMS-ST exige venda com CFOP 5405/6404, CSOSN 500 ou CST 60 e aquisição do mesmo NCM com indicação de substituição; nesse caso somam-se apenas os itens assim codificados. Os códigos não substituem a conferência da legislação do Estado e do período. A exportação é indicativa: o cálculo não separa a RBT12 dos mercados interno e externo (art. 18, § 15). O ISS depende de prova documental da retenção.</div>
 </section>
 
 <section id="s5" class="hide">
@@ -861,6 +861,8 @@ function stMap(){
   }
   return m;
 }
+/* Venda indicada com ST de mercadoria já excluída do regime na UF do emitente. */
+const stExcluida=(comp,d,it)=>isStSale(it)?Motor.exclusaoSt(d.key.slice(0,2),it.cest,comp):null;
 const stClass=o=>o.saleSt&&o.buy?['comprovada','Venda e aquisição indicam ST']:o.saleSt?['revisar','Só a venda indica ST']:o.buy&&o.sale?['revisar','Só a aquisição indica ST']:['nao','Sem indicação'];
 function status(c,k,cred){
   if(!cred)return['zero','Sem diferença','t-ok'];
@@ -875,18 +877,18 @@ function apura4(){
   const m=stMap(),inc=$('#increv4').checked,by=new Map();
   /* 'cod': só itens com código de ST; 'all': todo o NCM */
   const eff=n=>{if(overSt[n])return overSt[n]==='st'?'all':'nao';const o=m.get(n);if(!o)return'nao';const c=stClass(o)[0];return c==='comprovada'?'cod':c==='revisar'&&inc?(o.saleSt?'cod':'all'):'nao';};
-  for(const {comp,nat,it} of result.rows){
-    const o=by.get(comp)||{st:0,exp:0};by.set(comp,o);
+  for(const {comp,nat,d,it} of result.rows){
+    const o=by.get(comp)||{st:0,exp:0,exclu:0};by.set(comp,o);
     if(nat==='exportacao')o.exp+=it.valor;
     else if((nat==='venda'&&!PROPRIA.has(it.cfop))||nat==='devolucao_venda'){
       const e=eff(it.ncm),cod=nat==='venda'?isStSale(it):it.csosn==='500'||it.cstIcms==='60'||['1411','2411','5411','6411'].includes(it.cfop);
-      if(e==='all'||(e==='cod'&&cod))o.st+=nat==='venda'?it.valor:-it.valor;
+      if(e==='all'||(e==='cod'&&cod)){o.st+=nat==='venda'?it.valor:-it.valor;if(nat==='venda'&&stExcluida(comp,d,it))o.exclu+=it.valor;}
     }
   }
   const m3=new Map(apura().map(r=>[r.comp,r]));
   return result.list.map(c=>{
-    const o=by.get(c.comp)||{st:0,exp:0},d=decl[c.comp],k=conc(c);
-    const r={comp:c.comp,stId:o.st,expId:o.exp,stBase:0,expBase:0,icms:0,expPis:0,expCof:0,expIcms:0,st:['sem','Sem declaração','t-warn'],ex:null};
+    const o=by.get(c.comp)||{st:0,exp:0,exclu:0},d=decl[c.comp],k=conc(c);
+    const r={comp:c.comp,stId:o.st,stExclu:o.exclu,expId:o.exp,stBase:0,expBase:0,icms:0,expPis:0,expCof:0,expIcms:0,st:['sem','Sem declaração','t-warn'],ex:null};
     if(!k.x)return r.st=['sem',k.status,'t-warn'],r;
     const st=d.st||0,exp=d.exp||0,mb=m3.get(c.comp).base;
     r.expBase=Math.max(0,Math.min(o.exp-exp,d.total-d.mono-exp-mb,d.total-st-exp));
@@ -894,6 +896,7 @@ function apura4(){
     const e=das(d.rbt,d.total,d.mono,st,exp+r.expBase),f=das(d.rbt,d.total,d.mono,st+r.stBase,exp+r.expBase);
     r.expPis=k.x.pis-e.pis;r.expCof=k.x.cofins-e.cofins;r.expIcms=k.x.icms-e.icms;r.icms=e.icms-f.icms;
     r.st=status(c,k,r.icms);
+    if(r.stExclu&&r.st[0]==='ok')r.st=['conf','Conferir: há mercadoria excluída da ST','t-warn'];
     r.ex=status(c,k,r.expPis+r.expCof+r.expIcms);if(r.ex[0]==='ok')r.ex=['conf',expDoc[c.comp]?'Conferir: separar RBT12 externa':'Conferir: sem documento de exportação indicado','t-warn'];
     return r;
   });
@@ -917,8 +920,11 @@ function render4(){
     const inp=(c,k)=>decl[c]?`<input class="money" data-d="${c}" data-k="${k}" aria-label="${k} ${fcomp(c)}" value="${decl[c][k]!=null?num(decl[c][k]):''}">`:'-';
     $('#v4').innerHTML=table([['Competência'],['ST já segregada'],['ST identificada','n'],['Base ST','n'],['ICMS','n'],['Situação ICMS'],['Exportação já segregada'],['Exportação XML','n'],['PIS exp.','n'],['Cofins exp.','n'],['ICMS exp.','n'],['Situação exportação']],
       apura4().map(r=>`<tr><td>${fcomp(r.comp)}</td><td>${inp(r.comp,'st')}</td><td class="n">${brl(r.stId)}</td><td class="n">${brl(r.stBase)}</td><td class="n"><b>${brl(r.icms)}</b></td><td>${tag(r.st)}</td><td>${inp(r.comp,'exp')}</td><td class="n">${brl(r.expId)}</td><td class="n">${brl(r.expPis)}</td><td class="n">${brl(r.expCof)}</td><td class="n">${brl(r.expIcms)}</td><td>${r.ex?tag(r.ex):'-'}</td></tr>`).join(''));
+    const ex=new Map();
+    for(const {comp,nat,d,it} of result.rows){const x=nat==='venda'&&stExcluida(comp,d,it);if(!x)continue;const o=ex.get(comp)||{v:0,n:new Set(),norma:x.norma,desde:x.inicio};o.v+=it.valor;o.n.add(it.ncm);ex.set(comp,o);}
+    const aviso=ex.size?`<div class="note"><b>Atenção: vendas indicadas com ST de mercadoria excluída do regime.</b> ${[...ex].sort().map(([c,o])=>`${fcomp(c)}: ${brl(o.v)} (NCM ${[...o.n].map(esc).join(', ')})`).join('; ')}. ${esc([...ex.values()][0].norma)}. Conferir a data da aquisição, o estoque com imposto já retido e a regra aplicável antes de segregar; se a ST for indevida, o ICMS integra o DAS. A correspondência pelo CEST do segmento 21 é premissa a confirmar.</div>`:'';
     const L={comprovada:'t-ok',revisar:'t-warn',nao:''};
-    $('#v4n').innerHTML=table([['NCM'],['Exemplo'],['Vendas','n'],['Vendas com código de ST','n'],['Aquisições com ST','n'],['Prova'],['Decisão']],
+    $('#v4n').innerHTML=aviso+table([['NCM'],['Exemplo'],['Vendas','n'],['Vendas com código de ST','n'],['Aquisições com ST','n'],['Prova'],['Decisão']],
       [...stMap()].filter(([,o])=>o.sale).map(([n,o])=>{const [c,w]=stClass(o);return`<tr><td>${esc(n)}</td><td class="w">${esc(o.d)}</td><td class="n">${brl(o.sale)}</td><td class="n">${brl(o.saleSt)}</td><td class="n">${brl(o.buy)}</td><td><span class="tag ${L[c]}">${w}</span></td><td><select data-st="${esc(n)}" aria-label="Decisão ST ${esc(n)}"><option value="">Seguir regra</option><option value="st" ${overSt[n]==='st'?'selected':''}>Segregar todas</option><option value="nao" ${overSt[n]==='nao'?'selected':''}>Não segregar</option></select></td></tr>`}).join(''));
   }
   const exps=result?result.rows.filter(r=>r.nat==='exportacao'):[],porComp=new Map();
@@ -1039,7 +1045,7 @@ const guardar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
 const lido=k=>{try{const v=JSON.parse(localStorage.getItem(k));return Array.isArray(v)?v:null;}catch{return null;}};
 let removidas=lido('rs-removidas')||[];
 /* Regras guardadas neste navegador, completadas pelas pré-carregadas que ainda não constam nem foram excluídas. */
-let regras=(()=>{const g=lido('rs-regras')||[];return[...g,...Motor.REGRAS_PADRAO.filter(r=>!removidas.includes(r.id)&&!g.some(x=>x.id===r.id)).map(r=>({...r}))];})();
+let regras=Motor.mesclarRegras(lido('rs-regras')||[],removidas);
 function svcLimpar(){if(typeof extr!=='undefined')for(const[k,v]of extr)if(v.apuracao==='ficticio')extr.delete(k);svc.nfse.clear();svc.nfe.clear();svc.canc.clear();svc.folha={};svc.sujeito={};svc.difal={};svc.anexo={};svc.achados=[];if(typeof expDoc!=='undefined')expDoc={};const c=document.querySelector('#svccnpj');if(c)c.value='';}
 /* Guarda o que interessa ao módulo 7. Retorna true quando o XML não pertence ao módulo 1. */
 function svcLer(text,name){

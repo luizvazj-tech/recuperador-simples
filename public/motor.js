@@ -210,7 +210,7 @@ function aliquotaInterestadual(item, ufO, ufD) {
 const REGRAS_PADRAO = [{
   id: 'pr-isencao-icms', tipo: 'isencao', tributo: 'ICMS', uf: 'PR', municipio: '', item: '', percentual: 100, rbtMin: 0, rbtMax: 36000000,
   inicio: '2018-01', fim: '', anexos: ['I', 'II'],
-  norma: 'Lei do Paraná nº 15.562/2007, art. 3º; RICMS/PR (Decreto nº 7.871/2017), Anexo XI, art. 3º',
+  norma: 'Lei do Paraná nº 15.562/2007, art. 2º; RICMS/PR (Decreto nº 7.871/2017), Anexo XI, art. 3º',
   fonte: 'https://atendimento.fazenda.pr.gov.br/sacsefa/portal/assuntosReferente/46', conferida: false,
 }];
 /* Alíquota modal interna por UF, coletada em fontes SECUNDÁRIAS em 28/11/2026 e não conferida em fonte oficial.
@@ -233,6 +233,33 @@ const MODAIS = [
   ['TO', 20, '2023-04', 'Lei nº 1.287/2001, art. 27, II (Lei nº 4.141/2023)', 'Início da vigência não confirmado.'],
 ];
 for (const [uf, percentual, inicio, norma, texto] of MODAIS) REGRAS_PADRAO.push({ id: 'modal-' + uf, tipo: 'aliquota_interna', tributo: 'ICMS', uf, municipio: '', item: '', percentual, inicio, fim: '', norma, texto: texto || '', fonte: FONTE_ALIQ, conferida: false });
+/* Art. 14, VIII, do PR: texto consolidado da SEFA (atualizado até a Lei nº 22.962/2025), lido por extração automatizada. */
+Object.assign(REGRAS_PADRAO.find((r) => r.id === 'modal-PR'), {
+  fonte: 'https://www.sefanet.pr.gov.br/dados/SEFADOCUMENTOS/7199611580.pdf',
+  texto: 'Texto consolidado da SEFA. Pendente conferir o art. 7º da Lei nº 22.926/2025.',
+});
+
+/* ---------- mercadorias excluídas da substituição tributária ---------- */
+/* A correspondência entre as Seções IV e XXIII do Anexo IX e o segmento 21 do CEST é premissa desta ferramenta, a conferir. */
+const EXCLUSOES_ST = [{
+  uf: 'PR', cuf: '41', cest: '21', inicio: '2026-03',
+  norma: 'Decretos do Paraná nº 12.828/2026 e nº 12.924/2026; RICMS/PR, Anexo IX, Capítulo I, Seções XXIII e IV (revogadas)',
+}];
+/* cuf: dois primeiros dígitos da chave do documento (UF do emitente); comp: AAAA-MM. */
+function exclusaoSt(cuf, cest, comp) {
+  const c = String(cest || '').replace(/\D/g, '');
+  return c.length !== 7 ? null : EXCLUSOES_ST.find((r) => r.cuf === cuf && c.startsWith(r.cest) && comp >= r.inicio) || null;
+}
+
+/* Regras guardadas pelo usuário, completadas pelas pré-carregadas. A pré-carregada substitui a cópia guardada
+   quando a norma citada mudou, ou quando não foi marcada como conferida e o percentual é o mesmo. */
+function mesclarRegras(guardadas, removidas = []) {
+  const atual = (r) => {
+    const p = REGRAS_PADRAO.find((x) => x.id === r.id);
+    return p && (r.norma !== p.norma || (!r.conferida && r.percentual === p.percentual)) ? { ...p } : r;
+  };
+  return [...guardadas.map(atual), ...REGRAS_PADRAO.filter((r) => !removidas.includes(r.id) && !guardadas.some((x) => x.id === r.id)).map((r) => ({ ...r }))];
+}
 const CAPITAIS = [['AC', 'Rio Branco', '1200401'], ['AL', 'Maceió', '2704302'], ['AM', 'Manaus', '1302603'], ['AP', 'Macapá', '1600303'], ['BA', 'Salvador', '2927408'], ['CE', 'Fortaleza', '2304400'], ['DF', 'Brasília', '5300108'], ['ES', 'Vitória', '3205309'], ['GO', 'Goiânia', '5208707'], ['MA', 'São Luís', '2111300'], ['MG', 'Belo Horizonte', '3106200'], ['MS', 'Campo Grande', '5002704'], ['MT', 'Cuiabá', '5103403'], ['PA', 'Belém', '1501402'], ['PB', 'João Pessoa', '2507507'], ['PE', 'Recife', '2611606'], ['PI', 'Teresina', '2211001'], ['PR', 'Curitiba', '4106902'], ['RJ', 'Rio de Janeiro', '3304557'], ['RN', 'Natal', '2408102'], ['RO', 'Porto Velho', '1100205'], ['RR', 'Boa Vista', '1400100'], ['RS', 'Porto Alegre', '4314902'], ['SC', 'Florianópolis', '4205407'], ['SE', 'Aracaju', '2800308'], ['SP', 'São Paulo', '3550308'], ['TO', 'Palmas', '1721000']];
 const vigente = (r, comp) => (!r.inicio || comp >= r.inicio) && (!r.fim || comp <= r.fim);
 const nomeLocal = (s) => doc(String(s || '').normalize('NFD').replace(/\p{M}/gu, ''));
@@ -500,7 +527,7 @@ function diagnosticar(e) {
   return out.sort((a, b) => ordem[a.tipo] - ordem[b.tipo] || a.comp.localeCompare(b.comp) || b.valor - a.valor);
 }
 
-const Motor = { TRIB, consolidar, calcular, classificar, lerXml, diagnosticar, folhaDoExtrato, aliquotaInterestadual, REGRAS_PADRAO, CAPITAIS };
+const Motor = { TRIB, consolidar, calcular, classificar, lerXml, diagnosticar, folhaDoExtrato, aliquotaInterestadual, REGRAS_PADRAO, CAPITAIS, EXCLUSOES_ST, exclusaoSt, mesclarRegras };
 if (typeof module !== 'undefined' && module.exports) module.exports = Motor;
 else raiz.Motor = Motor;
 })(typeof window !== 'undefined' ? window : globalThis);

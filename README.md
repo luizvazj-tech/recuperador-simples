@@ -85,3 +85,7 @@ A lógica está em `public/motor.js`; os testes, em `test/motor.test.js`. Não f
 Correção das falhas F1 a F8 da auditoria (F9 permanece como "conferir"), consolidação sem soma de valores sobrepostos, Módulo 7 no relatório do Módulo 6, leitura de CF-e SAT e ZIP64, lista de arquivos rejeitados, tabela própria de NCM com vigência, prova de substituição tributária e de exportação, aviso de Selic desatualizada.
 
 Alíquotas modais de ICMS das 27 UFs: coletadas em fontes secundárias, **não conferidas em fonte oficial**, sem alíquotas por produto, adicionais específicos ou benefícios. Anotações por Município são feitas pelo usuário; a ferramenta não traz alíquotas nem benefícios de ISS. Sem validação com documentos reais nas novas rotinas.
+
+## Versão 0.11.0 (em ramo local até ordem de publicação)
+
+Isenção do Simples no Paraná passa a citar a Lei nº 15.562/2007, art. 2º. A alíquota modal do Paraná aponta o texto consolidado da SEFA (continua não marcada como conferida). Módulo 4: alerta e linha em conferência para vendas com ST, no Paraná, de itens do segmento 21 do CEST a partir de 03/2026 (Decretos nº 12.828/2026 e nº 12.924/2026). Premissas a conferir: correspondência do segmento 21 com as Seções IV e XXIII do Anexo IX; tratamento do estoque com imposto retido; termo inicial do Decreto nº 12.924/2026 (há fonte divergente). Regras pré-carregadas guardadas no navegador são atualizadas quando a norma citada muda.
