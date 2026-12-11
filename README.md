@@ -35,6 +35,10 @@ Três abas novas. **Análises** lista e numera os documentos juntados (NF-e e NF
 
 O registro de análises fica em `data/analises.json`, com a lista dos documentos, os pendentes e os resultados, sem o conteúdo dos XML e PDF. Cada usuário vê só as suas; com acesso livre, todos compartilham o mesmo conjunto. Em hospedagem gratuita o disco é apagado a cada reinício ou nova publicação: só com disco persistente e `DATA_PERSISTENTE=sim` o registro é duradouro. Rotas: `GET /api/analises`, `GET /api/analise?numero=`, `POST /api/analises`, `DELETE /api/analises?numero=` (as duas últimas exigem a mesma origem). Não há controle de perfis nem trilha de auditoria da exclusão.
 
+## Cabeçalho (v0.13.0)
+
+Três teclas só com ícone e a versão do sistema no canto direito. A tecla de tema alterna entre o escuro (padrão, cores da Mallora) e o claro; a escolha fica guardada neste navegador (`rs-tema`). A de atualizar recalcula a tela e, com o servidor, consulta a versão: havendo versão nova, avisa e só recarrega no clique seguinte, porque o recarregamento descarta os documentos importados. A de configurações abre a aba 9.
+
 ## Integrações
 
 | Fonte | Função | Certificado | Rota local |
