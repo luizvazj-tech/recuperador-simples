@@ -205,7 +205,7 @@ progress{width:100%}
 <button>Salvar anotação</button></form>
 <div class="note" id="munmsg" aria-live="polite"></div><div id="munlista"></div></div>
 <div class="card"><b>Diagnóstico</b>
-<p class="note">Cada apontamento é hipótese a conferir. O Módulo 6 reúne os créditos prováveis e não soma valores sobrepostos: use o total de lá. Prazo prescricional estimado pelo vencimento do dia 20.</p>
+<p class="note">Cada apontamento é hipótese a conferir. O Módulo 6 reúne os créditos prováveis e não soma valores sobrepostos: use o total de lá. Prazo prescricional estimado pelo vencimento do dia 20, prorrogado ao primeiro dia útil bancário nacional.</p>
 <div class="kpis" id="svckpi"></div>
 <p><label>Mostrar <select id="svcfiltro"><option value="">Todos</option><option value="credito">Créditos prováveis</option><option value="debito">Riscos de débito</option><option value="conferir">A conferir</option><option value="sanear">Documentos a sanear</option><option value="prescrito">Prazo esgotado</option></select></label>
 <button id="svchtml">Baixar parecer de inconsistências (HTML)</button> <button class="sec" id="svccsv">Baixar CSV</button></p>
@@ -417,12 +417,7 @@ function nature(d,it){
   }
   return 'ignorado';
 }
-function payEstimate(comp){
-  let [y,m]=comp.split('-').map(Number);
-  const d=new Date(y,m,20);
-  while(d.getDay()===0||d.getDay()===6)d.setDate(d.getDate()+1);
-  return d;
-}
+function payEstimate(comp){return Motor.vencimentoEstimado(comp);}
 function prescription(comp){
   const real=pays[comp],pay=real?new Date(real+'T00:00:00'):payEstimate(comp);
   const lim=new Date(pay);lim.setFullYear(lim.getFullYear()+5);
@@ -875,7 +870,11 @@ function stMap(){
   return m;
 }
 /* Venda indicada com ST de mercadoria já excluída do regime na UF do emitente. */
-const stExcluida=(comp,d,it)=>isStSale(it)?Motor.exclusaoSt(d.key.slice(0,2),it.cest,comp):null;
+const stExcluida=(comp,d,it)=>Motor.exclusaoSt(d.key.slice(0,2),it.cest,comp);
+/* Tratamento do NCM no Módulo 4: 'all' (todo o NCM), 'cod' (só itens com código de ST) ou 'nao'. */
+function efSt(m,inc,n){if(overSt[n])return overSt[n]==='st'?'all':'nao';const o=m.get(n);if(!o)return'nao';const c=stClass(o)[0];return c==='comprovada'?'cod':c==='revisar'&&inc?(o.saleSt?'cod':'all'):'nao';}
+/* A mercadoria excluída da ST pesa quando a venda entra na base de ST, com ou sem código de ST na nota. */
+const entraSt=(m,inc,it,nat)=>{const e=efSt(m,inc,it.ncm);return e==='all'||(e==='cod'&&(nat==='venda'?isStSale(it):it.csosn==='500'||it.cstIcms==='60'||['1411','2411','5411','6411'].includes(it.cfop)));};
 const stClass=o=>o.saleSt&&o.buy?['comprovada','Venda e aquisição indicam ST']:o.saleSt?['revisar','Só a venda indica ST']:o.buy&&o.sale?['revisar','Só a aquisição indica ST']:['nao','Sem indicação'];
 function status(c,k,cred){
   if(!cred)return['zero','Sem diferença','t-ok'];
@@ -888,14 +887,11 @@ function status(c,k,cred){
 }
 function apura4(){
   const m=stMap(),inc=$('#increv4').checked,by=new Map();
-  /* 'cod': só itens com código de ST; 'all': todo o NCM */
-  const eff=n=>{if(overSt[n])return overSt[n]==='st'?'all':'nao';const o=m.get(n);if(!o)return'nao';const c=stClass(o)[0];return c==='comprovada'?'cod':c==='revisar'&&inc?(o.saleSt?'cod':'all'):'nao';};
   for(const {comp,nat,d,it} of result.rows){
     const o=by.get(comp)||{st:0,exp:0,exclu:0};by.set(comp,o);
     if(nat==='exportacao')o.exp+=it.valor;
     else if((nat==='venda'&&!PROPRIA.has(it.cfop))||nat==='devolucao_venda'){
-      const e=eff(it.ncm),cod=nat==='venda'?isStSale(it):it.csosn==='500'||it.cstIcms==='60'||['1411','2411','5411','6411'].includes(it.cfop);
-      if(e==='all'||(e==='cod'&&cod)){o.st+=nat==='venda'?it.valor:-it.valor;if(nat==='venda'&&stExcluida(comp,d,it))o.exclu+=it.valor;}
+      if(entraSt(m,inc,it,nat)){o.st+=nat==='venda'?it.valor:-it.valor;if(nat==='venda'&&stExcluida(comp,d,it))o.exclu+=it.valor;}
     }
   }
   const m3=new Map(apura().map(r=>[r.comp,r]));
@@ -934,7 +930,8 @@ function render4(){
     $('#v4').innerHTML=table([['Competência'],['ST já segregada'],['ST identificada','n'],['Base ST','n'],['ICMS','n'],['Situação ICMS'],['Exportação já segregada'],['Exportação XML','n'],['PIS exp.','n'],['Cofins exp.','n'],['ICMS exp.','n'],['Situação exportação']],
       apura4().map(r=>`<tr><td>${fcomp(r.comp)}</td><td>${inp(r.comp,'st')}</td><td class="n">${brl(r.stId)}</td><td class="n">${brl(r.stBase)}</td><td class="n"><b>${brl(r.icms)}</b></td><td>${tag(r.st)}</td><td>${inp(r.comp,'exp')}</td><td class="n">${brl(r.expId)}</td><td class="n">${brl(r.expPis)}</td><td class="n">${brl(r.expCof)}</td><td class="n">${brl(r.expIcms)}</td><td>${r.ex?tag(r.ex):'-'}</td></tr>`).join(''));
     const ex=new Map();
-    for(const {comp,nat,d,it} of result.rows){const x=nat==='venda'&&stExcluida(comp,d,it);if(!x)continue;const o=ex.get(comp)||{v:0,n:new Set(),norma:x.norma,desde:x.inicio};o.v+=it.valor;o.n.add(it.ncm);ex.set(comp,o);}
+    const mSt=stMap(),incSt=$('#increv4').checked;
+    for(const {comp,nat,d,it} of result.rows){const x=nat==='venda'&&(isStSale(it)||(!PROPRIA.has(it.cfop)&&entraSt(mSt,incSt,it,nat)))&&stExcluida(comp,d,it);if(!x)continue;const o=ex.get(comp)||{v:0,n:new Set(),norma:x.norma,desde:x.inicio};o.v+=it.valor;o.n.add(it.ncm);ex.set(comp,o);}
     const aviso=ex.size?`<div class="note"><b>Atenção: vendas indicadas com ST de mercadoria excluída do regime.</b> ${[...ex].sort().map(([c,o])=>`${fcomp(c)}: ${brl(o.v)} (NCM ${[...o.n].map(esc).join(', ')})`).join('; ')}. ${esc([...ex.values()][0].norma)}. Conferir a data da aquisição, o estoque com imposto já retido e a regra aplicável antes de segregar; se a ST for indevida, o ICMS integra o DAS. A correspondência pelo CEST do segmento 21 é premissa a confirmar.</div>`:'';
     const L={comprovada:'t-ok',revisar:'t-warn',nao:''};
     $('#v4n').innerHTML=aviso+table([['NCM'],['Exemplo'],['Vendas','n'],['Vendas com código de ST','n'],['Aquisições com ST','n'],['Prova'],['Decisão']],
@@ -1088,7 +1085,7 @@ function render7(){
   const ent=new Set();for(const d of svc.nfe.values())if(d.dest.slice(0,8)===cnpj&&d.emit.slice(0,8)!==cnpj&&d.ufEmit&&d.ufEmit!==d.ufDest)ent.add(d.comp+'|'+d.ufDest);
   $('#svcdifal').innerHTML=ent.size?table([['Competência'],['UF'],['Principal recolhido']],[...ent].sort().map(k=>{const[c,u]=k.split('|');return`<tr><td>${fcomp(c)}</td><td>${esc(u)}</td><td>${campoValor('data-difal',k,svc.difal[k],'DIFAL '+k)}</td></tr>`}).join('')):'<p class="note">Sem NF-e de entrada interestadual para o CNPJ analisado.</p>';
   $('#svcregras').innerHTML=regras.length?table([['Tipo'],['Local'],['Item'],['%','n'],['Vigência'],['Norma'],['Situação'],['']],
-    regras.map((r,i)=>`<tr><td>${esc(r.tipo.replace('_',' ')+' · '+r.tributo)}</td><td>${esc([r.uf,r.municipio].filter(Boolean).join(' / '))}</td><td>${esc(r.item||'-')}</td><td class="n">${r.percentual??'-'}</td><td>${esc((r.inicio||'')+' a '+(r.fim||'atual'))}</td><td class="w">${esc(r.norma)}${/^https:\/\//.test(r.fonte||'')?` <a href="${esc(r.fonte)}" target="_blank" rel="noopener noreferrer">fonte</a>`:''}</td><td><label><input type="checkbox" data-conf="${i}" ${r.conferida?'checked':''}> conferida</label></td><td><button class="sec" data-del="${i}">Excluir</button></td></tr>`).join('')):'<p class="note">Nenhuma regra cadastrada.</p>';
+    regras.map((r,i)=>`<tr><td>${esc(r.tipo.replace('_',' ')+' · '+r.tributo)}</td><td>${esc([r.uf,r.municipio].filter(Boolean).join(' / '))}</td><td>${esc(r.item||'-')}</td><td class="n">${r.percentual??'-'}</td><td>${esc((r.inicio||'')+' a '+(r.fim||'atual'))}</td><td class="w">${esc(r.norma)}${r.padraoMudou?' <span class="tag t-warn">regra pré-carregada foi atualizada; a sua edição foi mantida: confira</span>':''}${/^https:\/\//.test(r.fonte||'')?` <a href="${esc(r.fonte)}" target="_blank" rel="noopener noreferrer">fonte</a>`:''}</td><td><label><input type="checkbox" data-conf="${i}" ${r.conferida?'checked':''}> conferida</label></td><td><button class="sec" data-del="${i}">Excluir</button></td></tr>`).join('')):'<p class="note">Nenhuma regra cadastrada.</p>';
   const an=regras.filter(r=>r.anotacao);
   $('#munlista').innerHTML=an.length?table([['Município'],['Subitem'],['ISS %','n'],['Diferencial'],['Norma'],['Conferida'],['']],an.map(r=>`<tr><td>${esc(r.municipio+'/'+r.uf)}</td><td>${esc(r.item||'-')}</td><td class="n">${r.percentual??'-'}</td><td class="w">${esc(r.texto)}</td><td class="w">${esc(r.norma)}</td><td>${r.conferida?'Sim':'Não'}</td><td><button class="sec" data-delm="${esc(r.id)}">Excluir</button></td></tr>`).join('')):'<p class="note">Nenhuma anotação.</p>';
   svc.achados=svcDiag();
@@ -1184,8 +1181,9 @@ if(document.querySelector('meta[name="rs-servidor"]')){
 }
 
 /* ========== Módulos 8 a 10: análises, configurações e versões ========== */
-const APP_VERSAO='0.12.0';
+const APP_VERSAO='0.12.1';
 const VERSOES=[
+ ['0.12.1','11/12/2026','Correção dos defeitos N1, N2 e N3. N1: edição do usuário em regra pré-carregada (norma ou percentual) deixa de ser desfeita ao recarregar; se a regra pré-carregada mudar depois, a edição é mantida e a regra fica sinalizada. N2: no Módulo 4, o alerta de mercadoria excluída da ST alcança também a venda sem código de ST que o usuário decidiu tratar como ST. N3: o vencimento estimado do DAS passa ao primeiro dia útil bancário nacional (feriados nacionais, Carnaval, Sexta-feira Santa e Corpus Christi). Nenhuma alíquota ou fórmula dos Anexos foi alterada.'],
  ['0.12.0','11/12/2026','Abas Análises, Configurações e Versões. Cada análise ganha número (AN-0001...), lista numerada e validada dos documentos juntados, indicação dos documentos que faltam por módulo e exclusão. O registro fica no servidor e não guarda o conteúdo dos XML nem dos PDF.'],
  ['0.11.2','11/12/2026','Símbolo da Mallora no cabeçalho e na tela de acesso.'],
  ['0.11.1','11/12/2026','Cores da Mallora (fundo escuro, ouro) na ferramenta e na tela de acesso. Nenhum cálculo foi alterado.'],
@@ -1198,9 +1196,6 @@ const VERSOES=[
  ['0.7.0','27/11/2026','Primeira versão registrada no repositório: Módulos 1 a 6 (documentos, PGDAS-D e DAS, PIS/Cofins monofásico, ICMS-ST, ISS e exportação, Selic, relatórios) e integrações gratuitas com fontes do governo (Selic, NCM, CNAE, distribuição de NF-e e NFS-e, situação no Paraná). Não há registro de versões anteriores.'],
 ];
 const DEFEITOS=[
- ['N1','Regra pré-carregada alterada pelo usuário, com outra norma, volta ao padrão ao recarregar a página, mesmo marcada como conferida.','Reconferir as regras após recarregar.'],
- ['N2','No Módulo 4, o alerta de mercadoria excluída da ST não alcança venda sem código de ST segregada por decisão do usuário.','Examinar manualmente as vendas segregadas no Paraná.'],
- ['N3','O vencimento estimado do DAS desconsidera feriados (usa o dia 20, ajustado só para fim de semana).','Informar a data real do pagamento em cada competência.'],
  ['T1','Transporte e comunicação na 5ª faixa: há duas leituras possíveis do ISS deduzido, e o resultado pode diferir.','Não aproveitar crédito dessa hipótese antes de confirmar na Resolução CGSN nº 140/2018.'],
 ];
 const SIT={ok:['Válido','t-ok'],alerta:['Alerta','t-warn'],erro:['Inválido','t-bad']};
@@ -1398,7 +1393,7 @@ function render9(){
     lin('Usuários cadastrados',st.usuarios==null?'-':String(st.usuarios),'Variáveis APP_USERS ou APP_LOGIN, no servidor.')+
     lin('Ambiente das consultas',st.ambiente||'-','Homologação não gera valor probatório.')+lin('Certificado digital',st.certificado?'Carregado':'Não configurado','Na internet o certificado nunca é carregado.')+
     lin('Registro de análises',st.armazenamento?`${st.armazenamento.tipo}; ${st.armazenamento.persistente?'persistente':'temporário'}`:'-','Sem o conteúdo dos documentos.')+(st.erro?lin('Servidor',st.erro):''))+
-   T3('Parâmetros de cálculo e prazos',lin('Prazo de restituição','5 anos do pagamento','CTN, art. 168, I; LC nº 118/2005, art. 3º.')+lin('Vencimento estimado do DAS','Dia 20 do mês seguinte, ajustado só para fim de semana','Não considera feriados (defeito N3): informar a data real.')+
+   T3('Parâmetros de cálculo e prazos',lin('Prazo de restituição','5 anos do pagamento','CTN, art. 168, I; LC nº 118/2005, art. 3º.')+lin('Vencimento estimado do DAS','Dia 20 do mês seguinte, prorrogado ao primeiro dia útil bancário','Considera feriados nacionais, Carnaval, Sexta-feira Santa e Corpus Christi; não considera feriados estaduais e municipais. Informar a data real. [VERIFICAR FONTE OFICIAL quanto à prorrogação do vencimento]')+
     lin('Atualização','Selic acumulada do mês seguinte ao pagamento até o mês anterior à restituição, mais 1% no mês do pedido','LC nº 123/2006, art. 21, § 6º.')+lin('Tabela Selic embutida',`${compBr(pri)} a ${compBr(fim)} (${ult.length} meses)`,'Série 4390 do Banco Central; atualizável no Módulo 1.')+
     lin('Limite de receita','R$ 4.800.000,00 (6ª faixa)','Acima, a ferramenta não recalcula.')+lin('Fator r','28%','LC nº 123/2006, art. 18, §§ 5º-J e 5º-M [VERIFICAR FONTE OFICIAL quanto ao parágrafo].')+
     lin('Tolerância de conciliação','R$ 0,05 no DAS e R$ 0,01 na receita; R$ 0,03 no diagnóstico do Módulo 7','Diferenças de arredondamento.')+lin('Competências de 2027 em diante','Não calculadas','CBS e IBS (LC nº 214/2025).'))+

@@ -251,14 +251,50 @@ function exclusaoSt(cuf, cest, comp) {
   return c.length !== 7 ? null : EXCLUSOES_ST.find((r) => r.cuf === cuf && c.startsWith(r.cest) && comp >= r.inicio) || null;
 }
 
+/* Dias sem expediente bancário nacional: feriados nacionais fixos (Lei nº 662/1949 e Lei nº 14.759/2023, quanto a 20/11)
+   e, pelo calendário bancário, Carnaval, Sexta-feira Santa e Corpus Christi. Feriados estaduais e municipais não entram. */
+function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(ano, mes - 1, dia);
+}
+function semExpediente(d) {
+  const w = d.getDay();
+  if (w === 0 || w === 6) return true;
+  const y = d.getFullYear(), md = (d.getMonth() + 1) * 100 + d.getDate();
+  if ([101, 421, 501, 907, 1012, 1102, 1115, 1225].includes(md) || (md === 1120 && y >= 2024)) return true;
+  const p = pascoa(y), desl = (n) => { const x = new Date(p); x.setDate(x.getDate() + n); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
+  return [-48, -47, -2, 60].some((n) => desl(n) === y * 10000 + md);
+}
+/* Vencimento estimado do DAS da competência 'AAAA-MM': dia 20 do mês seguinte, prorrogado ao primeiro dia útil bancário. */
+function vencimentoEstimado(comp) {
+  const [y, m] = comp.split('-').map(Number);
+  const d = new Date(y, m, 20);
+  while (semExpediente(d)) d.setDate(d.getDate() + 1);
+  return d;
+}
+
 /* Regras guardadas pelo usuário, completadas pelas pré-carregadas. A pré-carregada substitui a cópia guardada
    quando a norma citada mudou, ou quando não foi marcada como conferida e o percentual é o mesmo. */
 function mesclarRegras(guardadas, removidas = []) {
+  /* "base" registra a norma e o percentual da regra pré-carregada no momento em que foi guardada.
+     Diferença entre a regra guardada e a base = edição do usuário, que não se desfaz. */
+  const marca = (p) => ({ norma: p.norma, percentual: p.percentual ?? null });
   const atual = (r) => {
     const p = REGRAS_PADRAO.find((x) => x.id === r.id);
-    return p && (r.norma !== p.norma || (!r.conferida && r.percentual === p.percentual)) ? { ...p } : r;
+    if (!p) return r;
+    const b = r.base;
+    if (!b || typeof b.norma !== 'string') {
+      /* guardada antes de existir a base: mantém o critério anterior e passa a registrar a base */
+      return r.norma !== p.norma || (!r.conferida && r.percentual === p.percentual) ? { ...p, base: marca(p) } : { ...r, base: marca(p) };
+    }
+    const editada = r.norma !== b.norma || (r.percentual ?? null) !== b.percentual;
+    const padraoMudou = p.norma !== b.norma || (p.percentual ?? null) !== b.percentual;
+    if (!editada) return padraoMudou ? { ...p, base: marca(p) } : r;
+    return padraoMudou ? { ...r, padraoMudou: true } : r;
   };
-  return [...guardadas.map(atual), ...REGRAS_PADRAO.filter((r) => !removidas.includes(r.id) && !guardadas.some((x) => x.id === r.id)).map((r) => ({ ...r }))];
+  return [...guardadas.map(atual), ...REGRAS_PADRAO.filter((r) => !removidas.includes(r.id) && !guardadas.some((x) => x.id === r.id)).map((r) => ({ ...r, base: marca(r) }))];
 }
 const CAPITAIS = [['AC', 'Rio Branco', '1200401'], ['AL', 'Maceió', '2704302'], ['AM', 'Manaus', '1302603'], ['AP', 'Macapá', '1600303'], ['BA', 'Salvador', '2927408'], ['CE', 'Fortaleza', '2304400'], ['DF', 'Brasília', '5300108'], ['ES', 'Vitória', '3205309'], ['GO', 'Goiânia', '5208707'], ['MA', 'São Luís', '2111300'], ['MG', 'Belo Horizonte', '3106200'], ['MS', 'Campo Grande', '5002704'], ['MT', 'Cuiabá', '5103403'], ['PA', 'Belém', '1501402'], ['PB', 'João Pessoa', '2507507'], ['PE', 'Recife', '2611606'], ['PI', 'Teresina', '2211001'], ['PR', 'Curitiba', '4106902'], ['RJ', 'Rio de Janeiro', '3304557'], ['RN', 'Natal', '2408102'], ['RO', 'Porto Velho', '1100205'], ['RR', 'Boa Vista', '1400100'], ['RS', 'Porto Alegre', '4314902'], ['SC', 'Florianópolis', '4205407'], ['SE', 'Aracaju', '2800308'], ['SP', 'São Paulo', '3550308'], ['TO', 'Palmas', '1721000']];
 const vigente = (r, comp) => (!r.inicio || comp >= r.inicio) && (!r.fim || comp <= r.fim);
@@ -527,7 +563,7 @@ function diagnosticar(e) {
   return out.sort((a, b) => ordem[a.tipo] - ordem[b.tipo] || a.comp.localeCompare(b.comp) || b.valor - a.valor);
 }
 
-const Motor = { TRIB, consolidar, calcular, classificar, lerXml, diagnosticar, folhaDoExtrato, aliquotaInterestadual, REGRAS_PADRAO, CAPITAIS, EXCLUSOES_ST, exclusaoSt, mesclarRegras };
+const Motor = { TRIB, consolidar, calcular, classificar, lerXml, diagnosticar, folhaDoExtrato, aliquotaInterestadual, REGRAS_PADRAO, CAPITAIS, EXCLUSOES_ST, exclusaoSt, mesclarRegras, vencimentoEstimado, semExpediente };
 if (typeof module !== 'undefined' && module.exports) module.exports = Motor;
 else raiz.Motor = Motor;
 })(typeof window !== 'undefined' ? window : globalThis);
