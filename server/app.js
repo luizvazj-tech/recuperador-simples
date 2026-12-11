@@ -7,9 +7,11 @@ import { distribuirNfse } from './lib/nfse.js';
 import { Erro } from './lib/util.js';
 import { criarAutenticacao } from './lib/auth.js';
 import { paginaLogin, paginaTroca, paginaConcluir } from './lib/paginas.js';
+import { criarArmazem } from './lib/analises.js';
 
 const PAGINA = new URL('../public/index.html', import.meta.url);
 const MOTOR = new URL('../public/motor.js', import.meta.url);
+const VERSAO = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const LOCAIS = new Set(['127.0.0.1', 'localhost', '::1']);
 const CABECALHOS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
@@ -18,18 +20,18 @@ const CABECALHOS = {
 
 const igual = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest());
 
-function corpo(req, tipo) {
+function corpo(req, tipo, limite = 200e3) {
   return new Promise((ok, falha) => {
     if (!String(req.headers['content-type']).startsWith(tipo)) return falha(new Erro('Formato de envio não aceito', 415));
     const partes = []; let n = 0;
-    req.on('data', (p) => { n += p.length; if (n > 200e3) { falha(new Erro('Pedido acima do limite', 413)); req.destroy(); } else partes.push(p); });
+    req.on('data', (p) => { n += p.length; if (n > limite) { falha(new Erro('Pedido acima do limite', 413)); req.destroy(); } else partes.push(p); });
     req.on('end', () => ok(Buffer.concat(partes).toString()));
     req.on('error', falha);
   });
 }
 
-async function corpoJson(req) {
-  const texto = await corpo(req, 'application/json');
+async function corpoJson(req, limite) {
+  const texto = await corpo(req, 'application/json', limite);
   try { return JSON.parse(texto || '{}'); } catch { throw new Erro('JSON inválido', 400); }
 }
 
@@ -58,8 +60,14 @@ export function criarServidor(cfg, { requisitar } = {}) {
     return false;
   };
   const auth = criarAutenticacao(cfg.usuarios);
+  const armazem = criarArmazem(cfg.dados);
+  const armazenamento = { tipo: 'arquivo no servidor', persistente: !!cfg.persistente };
   const rotas = {
-    'GET /api/status': () => ({ ambiente: cfg.ambiente === '1' ? 'produção' : 'homologação', certificado: !!cfg.certificado, cnpj: cfg.cnpj }),
+    'GET /api/status': () => ({ ambiente: cfg.ambiente === '1' ? 'produção' : 'homologação', certificado: !!cfg.certificado, cnpj: cfg.cnpj, versao: VERSAO, acesso: cfg.livre ? 'livre' : comLogin ? 'login' : 'senha', usuarios: cfg.usuarios.size, internet: cfg.web, armazenamento }),
+    'GET /api/analises': (_, __, c) => ({ analises: armazem.listar(c.dono), armazenamento, acesso: cfg.livre ? 'livre' : comLogin ? 'login' : 'senha' }),
+    'GET /api/analise': (_, u, c) => armazem.obter(c.dono, u.searchParams.get('numero')),
+    'POST /api/analises': (b, _, c) => armazem.criar(c.dono, b),
+    'DELETE /api/analises': (_, u, c) => armazem.excluir(c.dono, u.searchParams.get('numero')),
     'GET /api/selic': () => selic(cfg, requisitar),
     'GET /api/cnae': (_, u) => cnae(cfg, u.searchParams.get('codigo') || '', requisitar),
     'POST /api/ncm': (b) => validarNcm(cfg, b.codigos, requisitar),
@@ -82,7 +90,7 @@ export function criarServidor(cfg, { requisitar } = {}) {
       const ir = (para, extra = {}) => responder(303, '', HTML, { Location: para, ...extra });
       const biscoito = (valor, segundos) => `rs_sessao=${valor}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${segundos}${cfg.web ? '; Secure' : ''}`;
       if (req.method === 'GET' && u.pathname === '/healthz') return responder(200, { ok: true });
-      if (req.method === 'POST' && !mesmaOrigem(req)) return responder(403, { erro: 'Origem não aceita' });
+      if (req.method !== 'GET' && !mesmaOrigem(req)) return responder(403, { erro: 'Origem não aceita' });
       const sessao = comLogin ? auth.sessao(req) : null;
 
       if (comLogin && req.method === 'POST' && u.pathname === '/entrar') {
@@ -128,8 +136,10 @@ export function criarServidor(cfg, { requisitar } = {}) {
       const rota = rotas[`${req.method} ${u.pathname}`];
       if (!rota) return responder(404, { erro: 'Não encontrado' });
       if (cfg.livre && excedeu()) return responder(429, { erro: 'Muitas consultas. Aguarde um minuto.' });
-      const dados = req.method === 'POST' ? await corpoJson(req) : {};
-      responder(200, await rota(dados, u));
+      const dados = req.method === 'POST' ? await corpoJson(req, u.pathname === '/api/analises' ? 2e6 : undefined) : {};
+      // Cada análise pertence a quem a criou; sem login, ao conjunto de quem usa o endereço.
+      const dono = sessao?.usuario || (cfg.livre ? 'livre' : 'local');
+      responder(200, await rota(dados, u, { dono }));
     } catch (e) {
       if (!(e instanceof Erro)) console.error(e);
       responder(e instanceof Erro ? e.status : 500, { erro: e instanceof Erro ? e.message : 'Erro interno; veja o terminal' });

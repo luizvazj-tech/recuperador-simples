@@ -24,6 +24,8 @@ export function configurar(env = process.env) {
     web, usuarios, avisos,
     // Acesso sem senha, só na internet, onde o certificado nunca é carregado.
     livre: web && String(env.APP_ACESSO_LIVRE || '').toLowerCase() === 'sim',
+    // Em hospedagem gratuita o disco é apagado a cada reinício; só DATA_PERSISTENTE=sim (disco persistente) o torna duradouro.
+    persistente: !web || String(env.DATA_PERSISTENTE || '').toLowerCase() === 'sim',
     porta: Number(env.PORT || 3000),
     host,
     token: env.APP_TOKEN || crypto.randomBytes(24).toString('base64url'),

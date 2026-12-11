@@ -29,6 +29,12 @@ Serviço web em Node, comando de início `npm start`, verificação de saúde em
 
 Sem usuário configurado, o acesso fica bloqueado, salvo se `APP_ACESSO_LIVRE=sim`, que desativa o login (limite global de 60 consultas por minuto; o certificado continua ignorado). Para religar o login, remova essa variável. A sessão dura 8 horas e termina quando o servidor reinicia; cinco erros bloqueiam o usuário naquele endereço por 15 minutos. Na internet, o certificado é ignorado e as consultas que dependem dele ficam ocultas. Não há perfis de permissão nem segundo fator. O login protege o servidor, não o código, que está neste repositório.
 
+## Análises, configurações e versões (v0.12.0)
+
+Três abas novas. **Análises** lista e numera os documentos juntados (NF-e e NFC-e, extratos e recibos do PGDAS-D, NFS-e, cancelamentos, inutilizações e arquivos recusados), valida cada um (dígito verificador da chave de acesso, protocolo de autorização, ambiente, cancelamento, confronto entre recibo e extrato), aponta os documentos que faltam por módulo e permite marcar e salvar a análise com número (AN-0001...) e excluí-la. **Configurações** mostra os parâmetros do sistema, o estado do servidor e os dados em uso, e exporta a configuração em JSON. **Versões** traz o histórico e os defeitos conhecidos.
+
+O registro de análises fica em `data/analises.json`, com a lista dos documentos, os pendentes e os resultados, sem o conteúdo dos XML e PDF. Cada usuário vê só as suas; com acesso livre, todos compartilham o mesmo conjunto. Em hospedagem gratuita o disco é apagado a cada reinício ou nova publicação: só com disco persistente e `DATA_PERSISTENTE=sim` o registro é duradouro. Rotas: `GET /api/analises`, `GET /api/analise?numero=`, `POST /api/analises`, `DELETE /api/analises?numero=` (as duas últimas exigem a mesma origem). Não há controle de perfis nem trilha de auditoria da exclusão.
+
 ## Integrações
 
 | Fonte | Função | Certificado | Rota local |
