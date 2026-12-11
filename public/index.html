@@ -5,23 +5,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Recuperador de Créditos do Simples</title>
 <style>
-:root{--bg:#F0F9FE;--card:#fff;--ink:#12213a;--mut:#5a6b82;--line:#d6e4ee;--navy:#03045E;--blue:#0077B6;--ok:#0b7a53;--warn:#8a5a00;--bad:#a51d1d;--wb:#fff4d6;--bb:#fde5e5;--ob:#dcf7ec}
-@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#131d2f;--ink:#e6edf7;--mut:#99a9c0;--line:#263652;--blue:#38b6f0;--ok:#4fe0ac;--warn:#f2c14e;--bad:#ff8f8f;--wb:#3a2f10;--bb:#3d1a1a;--ob:#0f3328}}
+:root{color-scheme:dark;--preto:#121212;--carvao:#1c1b19;--linha:#38342d;--cinza:#aca497;--claro:#f1ede5;--ouro:#c89752;--ouro2:#edbd7b;--velho:#84602f;
+--bg:var(--preto);--card:var(--carvao);--ink:var(--claro);--mut:var(--cinza);--line:var(--linha);--navy:#181818;--blue:var(--ouro);--ok:#7fcf9f;--warn:var(--ouro2);--bad:#ff8f8f;--wb:#2a251c;--bb:#3d1a1a;--ob:#14301f}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
-header{background:var(--navy);color:#fff;padding:18px 24px}
+header{background:var(--navy);color:var(--claro);padding:18px 24px;border-bottom:2px solid var(--ouro)}
 header h1{margin:0;font-size:20px}
 header p{margin:4px 0 0;opacity:.8}
 .mods{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
-.mods span{border:1px solid #ffffff55;border-radius:20px;padding:2px 10px;font-size:12px;opacity:.65}
-.mods button{background:none;color:#fff;border:1px solid #fff;border-radius:20px;padding:2px 10px;font-size:12px;margin:0}
-.mods button.on{background:#30FFB8;color:#03045E;border-color:#30FFB8;opacity:1;font-weight:600}
+.mods span{border:1px solid var(--velho);border-radius:20px;padding:2px 10px;font-size:12px;opacity:.65}
+.mods button{background:none;color:var(--claro);border:1px solid var(--velho);border-radius:20px;padding:2px 10px;font-size:12px;margin:0}
+.mods button.on{background:var(--ouro);color:var(--preto);border-color:var(--ouro);opacity:1;font-weight:600}
 main{max-width:1200px;margin:auto;padding:20px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
 #drop{border:2px dashed var(--blue);text-align:center;padding:26px}
 #drop.over{background:var(--ob)}
-button,.btn{background:var(--blue);color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font:inherit;display:inline-block;margin:3px}
-@media(prefers-color-scheme:dark){button,.btn{color:#04101d}}
+button,.btn{background:var(--blue);color:var(--preto);border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font:inherit;display:inline-block;margin:3px}
 button.sec{background:transparent;color:var(--blue);border:1px solid var(--blue)}
 button:disabled{opacity:.45;cursor:default}
 input[type=text],input[type=date],select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
